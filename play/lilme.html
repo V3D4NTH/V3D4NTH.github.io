@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>lil me, up close</title><style>body{margin:0;background:#fffdf6}canvas{display:block}</style></head>
+<body><canvas></canvas>
+<script type="module">
+import { LilMe, loadArt } from './character.js';
+import { spawn } from './physics.js';
+const art = await loadArt(), cv = document.querySelector('canvas'), c = cv.getContext('2d'), W = 1400, H = 860; cv.width = W; cv.height = H;
+const poses = { idle: {}, jog: { vx: 200 }, run: { vx: 540 }, skid: { vx: -300, skid: true }, jump: { ground: false, vy: -600, vx: 300 }, fall: { ground: false, vy: 700, vx: 200 }, 'wall slide': { ground: false, vy: 150, wall: 1, wallT: 1 }, slide: { vx: 500, slide: true } };
+const all = Object.entries(poses).map(([name, o]) => ({ name, s: { ...spawn(0, 0), ground: true, ...o }, me: new LilMe(art) }));
+let last = performance.now();
+(function f(now = last) {
+  const dt = Math.min(.05, Math.max(0, now - last) / 1000); last = now;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fffdf6'; c.fillRect(0, 0, W, H);
+  all.forEach((a, i) => { a.me.update(a.s, dt);
+    c.setTransform(3.2, 0, 0, 3.2, 175 + (i % 4) * 350, 370 + (i >> 2) * 430); a.me.draw(c, 0, 0);
+    c.fillStyle = '#1b1b1b'; c.font = '7px serif'; c.textAlign = 'center'; c.fillText(a.name, 0, 14); });
+  requestAnimationFrame(f);
+})();
+</script></body></html>
