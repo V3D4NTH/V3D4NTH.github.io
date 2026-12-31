@@ -1,0 +1,23 @@
+// Scribbly puffs of dust.
+const puffs = [];
+let wait = 0;
+const puff = (x, y, vx, vy, r) => puffs.push({ x, y, vx, vy, r, t: 0, life: .3 + Math.random() * .25, turn: Math.random() * 6 });
+const burst = (s, n, spread) => { for (let i = 0; i < n; i++) puff(s.x + (Math.random() - .5) * 24, s.y - 4, (Math.random() - .5) * spread, -Math.random() * 60, 5 + Math.random() * 5); };
+
+export function updateFx(s, dt) {
+  const v = Math.abs(s.vx);
+  if (s.event === 'land') burst(s, 6, 260);
+  if (s.event === 'jump' || s.event === 'walljump') burst(s, 3, 140);
+  if (s.event === 'backflip') burst(s, 7, 240);
+  if (s.event === 'grab') burst({ x: s.x, y: s.y - 90 }, 4, 90);
+  if (s.event === 'catch' || s.event === 'clank') { burst({ x: s.x - 58, y: s.y - 106 }, 2, 90); burst({ x: s.x + 58, y: s.y - 106 }, 2, 90); }
+  if (s.h > 0 && !s.hold && (wait -= dt) <= 0) { wait = .05; puff(s.x + s.kd * 12, s.y - 5, -s.kd * 40, 60, 4); }
+  const rate = !s.ground ? 0 : s.skid ? .018 : s.slide && v > 120 ? .035 : s.brake && v > 160 ? .03 : v > 720 ? .07 : 0;
+  if (rate && (wait -= dt) <= 0) { wait = rate; puff(s.x + Math.sign(s.vx) * (s.skid ? 22 : -10), s.y - 5, s.vx * .25, -30 - Math.random() * 60, 4 + Math.random() * 6); }
+  for (let i = puffs.length; i--;) { const p = puffs[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 3 * dt; if (p.t > p.life) puffs.splice(i, 1); }
+}
+export function drawFx(c) {
+  c.strokeStyle = '#1b1b1b'; c.lineWidth = 1.8;
+  for (const p of puffs) { const k = p.t / p.life; c.globalAlpha = 1 - k; c.beginPath(); c.arc(p.x, p.y, p.r * (.5 + k), p.turn, p.turn + 5); c.stroke(); }
+  c.globalAlpha = 1;
+}
