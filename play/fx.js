@@ -4,6 +4,10 @@ let wait = 0, paper = [];
 export function confetti(x, y) {
   for (let i = 0; i < 70; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.2, v = 300 + Math.random() * 520; paper.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 1.6 + Math.random(), turn: Math.random() * 6, col: ['#f2c14e', '#e4572e', '#4a90c2', '#1b1b1b'][i % 4] }); }
 }
+export const poof = (x, y) => { for (let i = 0; i < 14; i++) { const a = i / 14 * 6.3; puff(x + Math.cos(a) * 16, y + Math.sin(a) * 26, Math.cos(a) * 130, Math.sin(a) * 90, 7 + Math.random() * 7); } };
+export function splinters(x, y) {
+  for (let i = 0; i < 34; i++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = 180 + Math.random() * 480; paper.push({ x: x + (Math.random() - .5) * 90, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: .7 + Math.random() * .6, turn: Math.random() * 6, col: i % 3 ? '#b98a56' : '#1b1b1b' }); }
+}
 const puff = (x, y, vx, vy, r) => puffs.push({ x, y, vx, vy, r, t: 0, life: .3 + Math.random() * .25, turn: Math.random() * 6 });
 const burst = (s, n, spread) => { for (let i = 0; i < n; i++) puff(s.x + (Math.random() - .5) * 24, s.y - 4, (Math.random() - .5) * spread, -Math.random() * 60, 5 + Math.random() * 5); };
 

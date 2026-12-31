@@ -14,6 +14,7 @@ export const T = {
   curveUp: 0.45, curveDown: 0.95,    // gravity on a warped wall: running up it / not
   flipX: 520, flipY: 760,            // backflip off a warped wall
   hop: 0.5, drop: 0.24,              // salmon ladder: seconds per rung, up / down
+  dive: 1300,                        // gravity during a swanton. low, for the drama
   lache: 0.85, lacheX: 330, lacheY: 620,
   ledgeSide: 12, ledgeAbove: 6, ledgeBelow: 18,    // how close his hands have to be to catch an edge
   pullUp: 0.95,                      // seconds to climb over the lip
@@ -23,9 +24,10 @@ export const T = {
 export const spawn = (x, y) => ({
   x, y, vx: 0, vy: 0, ground: false, slope: 0, face: 1,
   coyote: 0, buffer: 0, held: false, jumping: false,
-  wall: 0, wallT: 0, lock: 0, slide: false, skid: false, event: '',
-  fall: 0, falls: 0, air: 0, v0: 0, bar: 0, lx: 0, ly: 0,               // fall: 1 sliding down a wall, 2 on the floor
-  h: 0, hold: 0, rung: 0, to: 0, t: 0, dirWas: 0, cool: 0, swing: 0,   // hold: 1 ledge, 2 bar, 3 swinging off the bar
+  wall: 0, wallT: 0, lock: 0, slide: false, skid: false, event: '', bump: '',
+  fall: 0, falls: 0, air: 0, v0: 0, bar: 0, lx: 0, ly: 0,               // fall: 1 sliding down a wall, 2 on the floor, 3 swanton, 4 through the table
+  on: 0, at: 0, one: false,                                // climbing L.climbs[on], on hold number `at`. one: hanging by one hand
+  h: 0, hold: 0, rung: 0, to: 0, t: 0, dirWas: 0, cool: 0, swing: 0,   // hold: 1 ledge, 2 bar, 3 swinging off the bar, 4 climbing, 5 pole
   brake: false, kd: 0, ride: 0, a: 0, v: 0,                // on warped wall number ride-1, at angle a, speed v (+ is up)
 });
 
@@ -112,7 +114,7 @@ function claw(s, dir, k) {
   if (s.buffer > 0) return flipOff(s, k);
   if (s.v <= 0) return slip(s, k);
   if (s.h >= k.up - REACH && push > 0) {
-    s.hold = 1; s.t = -0.3; s.v = s.vy = 0; s.h = k.up - REACH; s.y = k.y - k.r - s.h; s.x = k.x + k.dir * (k.r - HW);
+    s.hold = 1; s.one = false; s.t = -0.3; s.v = s.vy = 0; s.h = k.up - REACH; s.y = k.y - k.r - s.h; s.x = k.x + k.dir * (k.r - HW);
     s.lx = k.x + k.dir * k.r; s.ly = k.y - k.r - k.up; s.event = 'grab';
   }
 }
@@ -124,7 +126,7 @@ function catchLedge(s, dir, L) {
     if (r.slick) continue;
     const edge = dir > 0 ? r.x : r.x + r.w, gap = (edge - s.x) * dir, hands = s.y - REACH - r.y;
     if (gap < -2 || gap > HW + T.ledgeSide || hands < -T.ledgeAbove || hands > T.ledgeBelow) continue;
-    s.hold = 1; s.t = -0.16; s.lx = edge; s.ly = r.y; s.kd = s.face = dir; s.vx = s.vy = 0; s.wall = s.wallT = s.buffer = 0; s.jumping = false; s.event = 'grab';
+    s.hold = 1; s.one = false; s.t = -0.16; s.lx = edge; s.ly = r.y; s.kd = s.face = dir; s.vx = s.vy = 0; s.wall = s.wallT = s.buffer = 0; s.jumping = false; s.event = 'grab';
     return true;
   }
   return false;
@@ -147,6 +149,86 @@ function ledge(s, i, dir, L) {
   s.y = s.ly + REACH - track(s.t, [[0, 0], [.16, -7], [.36, 44], [.52, 80], [.66, REACH]]);
   s.x = s.lx + d * track(s.t, [[0, -HW], [.42, -HW], [.8, 26], [1, 30]]);
   if (s.t >= 1) { s.y = s.ly; s.hold = s.ride = 0; s.h = s.t = 0; s.buffer = 0; s.ground = true; s.slope = 0; s.vx = d * 60; }
+}
+// ---- ladders, ropes, rocks and poles ----
+const stair = u => Math.floor(u) + smooth((u % 1 - 0.55) / 0.45);      // stays put, then moves up one
+const hangFrom = h => h.roof ? [h.x, h.y + 100] : [h.x - 14, h.y + 88];
+function grabClimb(s, L) {
+  if (!(s.buffer > 0 || !s.ground) || Math.abs(s.vx) > 300) return false;
+  for (let n = 0; n < L.climbs.length; n++) {
+    const c = L.climbs[n];
+    if (c.kind === 'rock') { const [x, y] = hangFrom(c.holds[0]); if (Math.abs(s.x - x) > 34 || s.y - y < -10 || s.y - y > 50) continue; }
+    else if (Math.abs(s.x - c.x) > 28 || s.y > c.y + 4 || s.y < c.top + 20) continue;
+    s.hold = 4; s.on = n; s.at = s.to = 0; s.t = 0; s.vx = s.vy = 0; s.buffer = 0; s.ground = s.jumping = s.slide = s.skid = s.brake = false; s.slope = s.wall = s.wallT = 0; s.face = 1;
+    return true;
+  }
+  return false;
+}
+function letGo(s, vx, vy) { s.hold = 0; s.t = 0; s.cool = 0.4; s.vx = vx; s.vy = vy; s.jumping = false; }
+function climb(s, i, dir, L) {
+  const c = L.climbs[s.on]; if (c.kind === 'rock') return rock(s, i, c);
+  s.t += DT; s.x += (c.x - s.x) * 0.15;
+  if (s.y <= c.top) {
+    if (c.kind === 'rope') { s.event = 'out'; return; }
+    if (s.buffer > 0) return swanton(s, c);
+  }
+  if (dir && !s.dirWas) { s.face = dir; return letGo(s, dir * 220, -200); }
+  const up = c.kind === 'rope' ? 260 * (1 - Math.cos(s.t * 4 * Math.PI)) : 230;      // a rope goes in heaves
+  s.y = Math.max(c.top, s.y + (i.j ? -up : i.d ? 380 : 0) * DT);
+  if (s.y >= c.y) { letGo(s, 0, 0); s.y = c.y; s.ground = true; }
+}
+// Off the top of the ladder, arms out, onto his back
+function swanton(s, c) {
+  s.hold = 0; s.fall = 3; s.falls |= 1; s.t = s.buffer = 0; s.face = Math.sign(c.dive - c.x); s.y = c.top;
+  s.vy = -Math.sqrt(2 * T.dive * 100); s.air = -s.vy / T.dive + Math.sqrt(2 * (c.y - c.top + 100) / T.dive); s.vx = (c.dive - s.x) / s.air; s.event = 'swanton';
+}
+function diving(s, L) {
+  const c = L.climbs[s.on]; s.t += DT; s.x += s.vx * DT;
+  s.vy += (s.fall === 3 ? T.dive : T.gravity) * DT; s.y += s.vy * DT;
+  if (s.y < c.y) return;
+  if (s.fall === 3) { s.fall = 4; s.y = c.y - 38; s.vy = 100; s.vx *= 0.2; s.event = 'crash'; }       // back hits the table
+  else { s.fall = 2; s.t = -0.9; s.y = c.y; s.vy = 0; s.ground = true; s.slope = 0; }
+}
+// Hold to hold, then one big throw for the lip
+function rock(s, i, c) {
+  const h = c.holds[s.at], [x, y] = hangFrom(h);
+  if (s.to === s.at) {
+    s.x += (x - s.x) * 0.2; s.y += (y - s.y) * 0.2; s.face = h.roof ? -1 : 1;
+    if (h.dyno ? s.buffer > 0 : i.j) { s.to = s.at + 1; s.t = s.buffer = 0; if (h.dyno) s.event = 'dyno'; }
+    else if (i.d) { if (s.at) { s.to = s.at - 1; s.t = 0; } else letGo(s, 0, 0); }
+    return;
+  }
+  const leap = h.dyno && s.to > s.at; s.t += DT / (leap ? 0.95 : 0.4);
+  const [x1, y1] = leap ? [c.lip[0] - HW, c.lip[1] + REACH] : hangFrom(c.holds[s.to]);
+  if (leap) {
+    s.x = x + (x1 - x) * track(s.t, [[0, 0], [.3, -.2], [.5, .08], [.85, 1], [1, 1]]);
+    s.y = y + track(s.t, [[0, 0], [.3, 7], [.48, -8], [.78, y1 - y - 20], [1, y1 - y]]);
+    if (s.t > 0.55) s.face = 1;                           // turns round in mid-air
+  } else { const k = smooth(s.t); s.x = x + (x1 - x) * k; s.y = y + (y1 - y) * k; }
+  if (s.t < 1) return;
+  if (!leap) { s.at = s.to; s.t = 0; return; }
+  s.hold = 1; s.one = true; s.t = -0.7; s.kd = s.face = 1; [s.lx, s.ly] = c.lip; s.buffer = 0; s.event = 'grab';
+}
+function slidePole(s, L) {
+  const old = s.y; s.x += (L.pole.x - s.face * 9 - s.x) * 0.2; s.vx = 0;
+  s.vy = toward(s.vy, 640, 1500 * DT); s.y += s.vy * DT;
+  const g = surface(L, s.x, old - 2, s.y); if (g) { letGo(s, 0, 0); s.y = g.y; s.ground = true; s.event = 'land'; }
+}
+// Where his hands are, when they're on something you climb
+export function hands(s, L) {
+  if (s.hold === 5) return [[L.pole.x, s.y - 104], [L.pole.x, s.y - 88]];
+  if (s.hold !== 4) return null;
+  const c = L.climbs[s.on];
+  if (c.kind === 'rock') {
+    const h = c.holds[s.at], n = c.holds[s.to], leap = h.dyno && s.to > s.at, a = [h.x + 3, h.y], b = [h.x - 3, h.y + 1];
+    if (s.to === s.at) return [a, b];
+    if (leap) return s.t < 0.5 ? [a, b] : [s.t > 0.62 ? c.lip : null, null];
+    const mix = (p, q, k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+    return [mix(a, [n.x + 3, n.y], smooth(s.t / 0.55)), mix(b, [n.x - 3, n.y + 1], smooth((s.t - 0.4) / 0.6))];
+  }
+  if (s.y <= c.top) return null;
+  const gap = c.kind === 'rope' ? 13 : 24, n = (c.y - s.y + 92) / gap, y = k => Math.max(c.top, c.y - k * gap), x = c.kind === 'rope' ? 0 : 7;
+  return [[c.x + x, y(2 * stair(n / 2) + 0.4)], [c.x - x, y(2 * stair((n - 1) / 2) + 1.4)]];
 }
 function bar(s, i, dir, L) {
   const R = L.ladder.rungs, top = R.length - 1, fresh = dir && !s.dirWas;
@@ -216,9 +298,11 @@ export function step(s, i, L) {
   s.cool -= DT;
   if (s.fall === 2) { s.dirWas = dir; return floored(s, i, dir, L); }
   if (s.fall === 1) { s.dirWas = dir; return slideDown(s, L); }
-  if (s.hold) { if (s.hold === 1) ledge(s, i, dir, L); else bar(s, i, dir, L); s.dirWas = dir; return; }
+  if (s.fall > 2) return diving(s, L);
+  if (s.hold) { [, ledge, bar, bar, climb, slidePole][s.hold](...(s.hold === 5 ? [s, L] : [s, i, dir, L])); s.dirWas = dir; return; }
   s.dirWas = dir;
   if (s.ride) return ride(s, dir, L);
+  if (L.climbs && i.j && s.cool <= 0 && grabClimb(s, L)) return;
 
   // horizontal
   s.skid = false; s.brake = s.ground && !dir && !i.d && Math.abs(s.vx) > 50;
@@ -263,7 +347,8 @@ export function step(s, i, L) {
     else if (Math.abs(nx + HW - r.x) < 1) hit = 1;
     else if (Math.abs(nx - HW - r.x - r.w) < 1) hit = -1;
   }
-  s.x = nx;
+  const oldX = s.x, p = L.pole; s.x = nx;
+  if (p && !s.ground && s.cool <= 0 && oldX !== nx && (oldX - p.x) * (nx - p.x) <= 0 && s.y > p.top) { s.hold = 5; s.t = 0; s.jumping = false; s.wall = s.wallT = 0; s.vy = Math.max(0, s.vy * 0.5); s.event = 'pole'; return; }
   if (s.ground) for (let n = 0; n < L.curves.length; n++) {   // run onto a warped wall
     const k = L.curves[n], q = curveAt(k, s.x);
     if (q && q.a < 0.3 && Math.abs(s.y - k.y) < 6) { board(s, n, q.a, s.vx * k.dir); return; }
@@ -288,7 +373,7 @@ export function step(s, i, L) {
     if (s.vy < 0) {
       for (const r of L.solids) {
         const b = r.y + r.h;
-        if (s.x + 12 > r.x && s.x - 12 < r.x + r.w && oldY - H >= b - 4 && s.y - H < b) { s.y = b + H; s.vy = 0; }
+        if (s.x + 12 > r.x && s.x - 12 < r.x + r.w && oldY - H >= b - 4 && s.y - H < b) { s.y = b + H; s.vy = 0; if (r.slab) { s.event = 'bump'; s.bump = r.slab; } }
       }
     }
     for (let n = 0; n < L.curves.length; n++) {  // land on one

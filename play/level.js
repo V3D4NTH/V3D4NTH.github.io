@@ -14,8 +14,11 @@ export default {
       ],
       outline: [[2690, 45], [2850, 45], [2850, 640]] },
   ],
+  // slab: bump it with your head to change clothes
   solids: [                                   // walls: collide on every side, wall-jumpable unless slick
     { x: -400, y: 210, w: 220, h: 450 },
+    { x: 159, y: 377, w: 92, h: 38, slab: 'tops' },
+    { x: 299, y: 377, w: 92, h: 38, slab: 'bottoms' },
     { x: 1340, y: 200, w: 40, h: 290 },
     { x: 1540, y: 250, w: 260, h: 240 },
     { x: 2770, y: 45, w: 80, h: 595, slick: true, hidden: true },     // the back of the overhang
@@ -43,5 +46,8 @@ export default {
     { from: [-180, 9999], to: [-400, -180], via: [540, 510] },          // run-up for the warped wall
     { from: [-400, 2680], to: [2690, 9999], via: [2480, 145] },         // over the overhang from socials
   ],
-  void: { y: 1300, href: '/404.html' },      // fall off the edge of the map
+  climbs: [{ id: 'ladder', kind: 'ladder', x: 1050, y: 640, top: 385, dive: 1210, only: true }],     // only: mouse mode keeps off it unless you click it
+  table: { x: 1210, y: 640 },
+  pole: { x: 3425, top: 250, href: 'stuff/' },       // off the deep end
+  void: { y: 1300, href: '/404.html' },      // miss the pole and you're off the edge of the map
 };

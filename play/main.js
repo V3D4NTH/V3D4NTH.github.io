@@ -1,8 +1,9 @@
-import { step, spawn, DT } from './physics.js';
+import { step, spawn, hands, DT } from './physics.js';
 import { plan, goalAt } from './nav.js';
 import { LilMe, loadArt, DOOR as WALK } from './character.js';
 import { makeWorld, onDoor, KNOB, DOOR } from './world.js';
-import { updateFx, drawFx, confetti } from './fx.js';
+import { updateFx, drawFx, confetti, poof, splinters } from './fx.js';
+import { TOPS, BOTTOMS } from './wardrobe.js';
 
 const L = (await import(document.body.dataset.level || './level.js')).default;
 const $ = q => document.querySelector(q), canvas = $('canvas'), c = canvas.getContext('2d');
@@ -10,16 +11,34 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = ma
 const drawWorld = makeWorld(L), me = new LilMe(await loadArt());
 
 // come back out of the door you went into
-const FROM = 'from:' + L.id, back = L.doors.find(d => d.id === (sessionStorage[FROM] || L.enterBy)); delete sessionStorage[FROM];
+const FROM = 'from:' + L.id, from = sessionStorage[FROM] || L.enterBy, back = L.doors.find(d => d.id === from); delete sessionStorage[FROM];
 const s = spawn(...(back ? [back.x, back.y] : L.start));
-const st = { t: 0, still, touch, play: false, near: null, hover: null, goal: null, act: null, bar: L.ladder?.rungs[0], barTilt: 0, tip: '', buzz: { down: 0, t: 0, ready: true } };
+if (from === 'pole') { const [x, y] = L.ground.at(-1); Object.assign(s, { x: x + 15, y: y + 95, hold: 1, lx: x, ly: y, kd: -1, face: -1, t: .001 }); }     // climbing back up over the edge
+else if (!back && L.arrive === 'pole') Object.assign(s, { x: L.pole.x - 9, y: -140, hold: 5, vy: 640 });
+const st = { t: 0, table: 0, still, touch, play: false, near: null, hover: null, goal: null, act: null, bar: L.ladder?.rungs[0], barTilt: 0, tip: null, buzz: { down: 0, t: 0, ready: true } };
 let barV = 0;
 for (const d of L.doors) { d.open = d === back ? 1 : 0; d.swing = 0; }
 if (back && !still) st.act = { d: back, t: 0, out: true, k: 1, inside: true };
-let route = null, tick = 0, shrug = 0, fade = back ? 1 : 0, camMin = L.peek ?? L.left, cam = { x: s.x, y: s.y - 120 }, view, scale;
+let route = null, tick = 0, shrug = 0, fade = back || s.hold ? 1 : 0, camMin = L.peek ?? L.left, cam = { x: s.x, y: s.y - 120 }, view, scale;
+
+// ---- clothes ----
+const CLOTHES = { tops: TOPS, bottoms: BOTTOMS }, slabs = L.solids.filter(r => r.slab);
+for (const r of slabs) r.up = r.upV = r.say = 0;
+const wearing = k => CLOTHES[k].find(x => x.id === localStorage[k]) || CLOTHES[k][0];
+const dress = () => me.wear(wearing('tops'), wearing('bottoms'));
+function bump(k) {                              // he hit a slab with his head: on to the next one
+  const r = slabs.find(r => r.slab === k), all = CLOTHES[k], next = all[(all.indexOf(wearing(k)) + 1) % all.length];
+  localStorage[k] = next.id; dress(); poof(s.x, s.y - (k === 'tops' ? 62 : 28)); for (const q of slabs) q.say = 0; r.upV = 330; r.say = 2; r.name = next.name;
+}
+function updateSlabs() {
+  if (s.event === 'bump') bump(s.bump);
+  for (const r of slabs) { r.upV += (-600 * r.up - 22 * r.upV) * DT; r.up += r.upV * DT; r.say -= DT; }
+}
+dress();
 
 // ---- modes ----
 function setMode(play) {
+  auto = null;
   st.play = play; localStorage.mode = play ? 'play' : 'mouse';
   route = st.goal = null; for (const k in keys) keys[k] = false;
   document.body.classList.toggle('play', play);
@@ -47,24 +66,30 @@ for (const b of document.querySelectorAll('#pad button')) {
 }
 
 // ---- mouse mode ----
+let auto = null;                                // what to do once he gets there
 function go(goal) {
+  auto = null;
   if (st.act) { if (st.act.out) st.next = goal; else if (goal?.door === st.act.d) leave(hrefOf(goal.door)); return; }   // walking out: do it after. walking in: hurry up
   route = goal && plan(s, goal, L); tick = 0;
   st.goal = route && goal; if (!route) shrug = 1;
 }
 const toWorld = e => ({ x: view.x + e.clientX / scale, y: view.y + e.clientY / scale });
 const doorAt = p => L.doors.find(d => Math.abs(p.x - d.x) < DOOR.w / 2 + 8 && p.y < d.y + 8 && p.y > d.y - DOOR.h - 40) || null;
-canvas.onpointermove = e => { st.hover = doorAt(toWorld(e)); canvas.style.cursor = st.hover ? 'pointer' : ''; };
+const climbAt = p => (L.climbs || []).find(k => k.only && ((Math.abs(p.x - k.x) < 30 && p.y > k.top - 10 && p.y < k.y) || (k.dive && Math.abs(p.x - k.dive) < 66 && p.y > k.y - 60 && p.y < k.y)));
+const slabAt = p => slabs.find(r => p.x > r.x && p.x < r.x + r.w && p.y > r.y - 8 && p.y < r.y + r.h + 8);
+canvas.onpointermove = e => { const p = toWorld(e); st.hover = doorAt(p) || slabAt(p) || climbAt(p); canvas.style.cursor = st.hover ? 'pointer' : ''; };
 canvas.onpointerdown = e => {
   if (e.button) return;
   const p = toWorld(e), d = doorAt(p);
   if (st.play) { if (d && d === st.near) enter(d); return; }
-  go(d ? { x: d.x, y: d.y, door: d } : goalAt(L, p.x, p.y));
+  const r = slabAt(p), c = climbAt(p);
+  go(d ? { x: d.x, y: d.y, door: d } : r ? { ...goalAt(L, r.x + r.w / 2, r.y + r.h + 40), slab: r } : c ? { x: c.x, y: c.y, climb: c } : goalAt(L, p.x, p.y));
 };
 // The links up top are real links. In mouse mode, a click sends lil me instead.
 for (const a of document.querySelectorAll('nav a')) a.onclick = e => {
   if (st.play || still || !e.detail || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  e.preventDefault(); const d = L.doors.find(d => d.id === a.dataset.door); go({ x: d.x, y: d.y, door: d });
+  e.preventDefault(); const id = a.dataset.door, d = L.doors.find(d => d.id === id), k = L.climbs?.find(k => k.id === id);
+  go(d ? { x: d.x, y: d.y, door: d } : k ? { x: k.x, y: k.y, climb: k } : { x: L.pole.x, y: 550, pole: true });
 };
 
 const hrefOf = d => d.href || d.id + '/';
@@ -116,7 +141,22 @@ function updateBar() {
   const rest = L.ladder.rungs[0], held = s.hold > 1;
   if (held) { st.bar = s.bar; barV = 0; st.barTilt = s.to > s.rung && s.t > .46 ? Math.sin((s.t - .46) * 11) * 7 * (1 - s.t) * 2 : st.barTilt * .9; }
   else { barV += 1600 * DT; st.bar += barV * DT; if (st.bar > rest) { st.bar = rest; barV *= -.3; if (Math.abs(barV) < 40) barV = 0; } st.barTilt *= .9; }
-  st.tip = !st.play || s.hold !== 2 || s.to !== s.rung ? '' : s.rung === L.ladder.rungs.length - 1 ? 'left or right to fly off' : s.rung ? '' : 'jump to climb, down to drop';
+}
+function updateTip() {
+  const k = L.climbs?.[s.on], b = L.ladder; st.tip = null; if (!st.play) return;
+  const say = (t, x, y) => { st.tip = [t, x, y]; };
+  if (s.hold === 2 && s.to === s.rung) { if (s.rung === b.rungs.length - 1) say('left or right to fly off', b.x, st.bar + 142); else if (!s.rung) say('jump to climb, down to drop', b.x, st.bar + 142); }
+  else if (s.hold === 4 && k.kind === 'ladder' && s.y <= k.top) say('jump!', s.x, s.y - 116);
+  else if (s.hold === 4 && k.kind === 'rock' && s.to === s.at && k.holds[s.at].dyno) say('jump for it!', s.x + 10, s.y + 26);
+  else if (s.ground) for (const q of L.climbs || []) if (Math.abs(s.x - (q.x ?? q.holds[0].x - 14)) < 34 && Math.abs(s.y - (q.y ?? L.ground[0][1])) < 4) say('up to climb', s.x, s.y - 116);
+}
+// Down the pole, up the rope, through the table
+function updateClimbs() {
+  st.roped = s.hold === 4 && me.on.kind === 'rope';
+  if (s.hold === 5 && L.pole.href && s.y > 1000) { sessionStorage[FROM] = 'pole'; leave(L.pole.href); }
+  if (s.event === 'out') { const [k, v] = me.on.from; sessionStorage[k] = v; leave(me.on.href); }
+  if (s.event === 'crash' && !st.table) { st.table = DT; splinters(s.x, s.y); st.shake = .35; }
+  else if (st.table && (st.table += DT) > 5 && !s.fall && s.hold !== 4) { st.table = 0; poof(L.table.x, L.table.y - 26); }   // somebody brings out a new one
 }
 
 // ---- loop ----
@@ -126,13 +166,24 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 const IDLE = { l: false, r: false, d: false, j: false };
+// In mouse mode he does the whole bit by himself: up, a second to take it in, and off
+function climber(k) {
+  let n = 0, top = 0;
+  return () => {
+    if (s.fall || st.gone || (s.ground && n > 60)) { auto = null; return IDLE; }
+    if (s.hold === 4 && s.y <= k.top) return { ...IDLE, j: ++top > 85 };
+    return { ...IDLE, j: ++n > 12 };
+  };
+}
+const JUMP = Array.from({ length: 45 }, (_, i) => i < 12 ? IDLE : { ...IDLE, j: true });    // stop, then straight up
 
 function update() {
   let input = st.play ? { ...keys, ...taps } : IDLE;
   taps = {};
+  if (auto) input = auto();
   if (route) {
     input = route[tick++];
-    if (!input) { const d = st.goal?.door; route = st.goal = null; input = IDLE; if (d) enter(d); }
+    if (!input) { const g = st.goal; route = st.goal = null; input = IDLE; if (g?.door) enter(g.door); else if (g?.slab) { route = JUMP; tick = 0; } else if (g?.climb) auto = climber(g.climb); }
   }
   if (!st.act) step(s, input, L);
   else {
@@ -140,8 +191,9 @@ function update() {
     if (!out) { s.x = d.x + (x0 - d.x) * (1 - ease(t / .3)) + WALK.x(t); s.face = t < WALK.turn ? 1 : -1; }
   }
   const [kx, ky] = st.act ? onDoor(st.act.d, ...KNOB) : [];
+  me.hands = hands(s, L); me.on = L.climbs?.[s.on];
   me.update(st.act ? { ...s, ground: true, brake: false, skid: false, slide: false, vx: 0, door: { out: st.act.out, t: st.act.t, knob: !st.act.out && st.act.t > .46 && st.act.t < .92 && [kx - s.x, ky - s.y] } } : s, DT);
-  updateFx(s, DT); updateDoors(); updateBar(); updateBuzzer();
+  updateFx(s, DT); updateDoors(); updateBar(); updateBuzzer(); updateSlabs(); updateClimbs(); updateTip();
   st.near = s.ground && L.doors.find(d => Math.abs(d.x - s.x) < 42 && Math.abs(d.y - s.y) < 4) || null;
   if (L.void && s.y > L.void.y) leave(L.void.href);
 }
@@ -153,12 +205,13 @@ function frame(now) {
   while (acc >= DT) { px = s.x; py = s.y; update(); acc -= DT; }
   const a = acc / DT, x = px + (s.x - px) * a, y = py + (s.y - py) * a;
   shrug = Math.max(0, shrug - dt); 
-  fade = st.act && !st.act.out && st.act.t > 1.72 ? Math.min(1, fade + dt * 5) : Math.max(0, fade - dt * 5);
+  fade = (st.act && !st.act.out && st.act.t > 1.72) || st.gone || (s.hold === 5 && L.pole.href && s.y > 820) || (st.roped && s.y < me.on.top + 90) ? Math.min(1, fade + dt * 5) : Math.max(0, fade - dt * 5);
 
   const w = innerWidth / scale, h = innerHeight / scale, q = 1 - Math.exp(-dt * 5);
   cam.x += (x + s.vx * .28 - cam.x) * q; cam.y += (Math.min(y, 760) - 90 - cam.y) * q;
   camMin += ((L.peek && x >= 0 ? L.peek : L.left) - camMin) * q;
   view = { w, h, x: Math.max(camMin, cam.x - w / 2), y: cam.y - h * .58 };
+  if (st.shake > 0) { st.shake -= dt; view.y += Math.sin(st.shake * 90) * st.shake * 26; }
   if (L.right) view.x = w > L.right - L.left ? (L.left + L.right - w) / 2 : Math.min(view.x, L.right - w);
   const k = scale * canvas.r; c.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
   drawWorld(c, view, st, () => {
