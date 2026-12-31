@@ -37,17 +37,13 @@ const HOP = [
   [1, pose(60, 0, 3, -8, -4, -4, PI, 0, PI, 0)],
 ];
 const ON_BACK = [                                                 // seconds on the floor
-  [0, pose(15, -1.35, 26, -40, 18, -46, 1.7, .3, -1.5, .3, .15)],
-  [.16, pose(12, -1.5, 38, -22, 32, -28, 2.4, .1, .5, .1, .1)],
-  [.34, pose(12, -1.52, 46, 0, 41, 0, 2.7, .1, .25, .1, .1)],
+  [.5, pose(12, -1.52, 46, 0, 41, 0, 2.7, .1, .25, .1, .1)],
   [.8, pose(12, -1.5, 46, 0, 41, 0, 2.7, .1, .25, .1, .1)],
   [1.02, pose(14, -.15, 33, 0, 25, 0, -.7, .1, .5, .6)],          // sits up
   [1.18, CROUCH], [1.35, STAND],
 ];
 const ON_FACE = [
-  [0, pose(15, 1.35, -26, -36, -20, -44, 2.4, .2, 2.0, .2, .2)],
-  [.16, pose(12, 1.5, -38, -18, -33, -26, 2.5, .1, 2.2, .1, .1)],
-  [.34, pose(12, 1.53, -46, 0, -41, 0, 2.9, .1, 2.8, .1, .1)],
+  [.5, pose(12, 1.53, -46, 0, -41, 0, 2.9, .1, 2.8, .1, .1)],
   [.8, pose(12, 1.5, -46, 0, -41, 0, 2.8, .2, 2.7, .2, .1)],
   [1.02, pose(24, 1.0, -32, 0, -26, 0, 1.0, .1, 1.05, .1, .5)],   // pushes up
   [1.18, CROUCH], [1.35, STAND],
@@ -57,6 +53,24 @@ const SLAM = [
   [0, STAND], [.14, pose(52, -.25, -8, 0, 12, 0, 2.6, .3, 3.0, .2)],
   [.26, pose(33, .75, 13, 0, -14, 0, .8, .1, .7, .1)], [.42, pose(34, .7, 13, 0, -14, 0, .8, .1, .7, .1)], [.6, STAND],
 ];
+
+// Going through a door, seconds since he started
+const DOOR_IN = [
+  [0, STAND],
+  [.2, pose(42, -.24, 21, 0, -10, 0, .45, .2, -.55, .2)],         // rocks back on his heel
+  [.34, pose(42, -.2, 20, 0, -10, 0, .7, .4, -.6, .2)],
+  [.5, pose(42, .04, 17, 0, -13, 0, 1.2, .3, -.2, .3)],           // hand on the knob
+  [.62, pose(41, -.06, 16, 0, -13, 0, 1.2, .3, .3, .8)],
+  [.74, pose(46, -.18, 12, -24, 0, 0, 1.2, .5, 1.1, .5)],         // heaves it open, knee up
+  [.9, pose(46, .1, 19, -17, -2, 0, .9, 1.5, .8, 1.6)],
+  [1.02, pose(42, .06, 16, 0, -14, 0, .5, .8, .3, .8)],           // steps round it
+  [1.14, pose(50, 0, 6, 0, -7, 0, .15, .1, -.15, .1)],
+  [1.26, pose(47, .08, 8, 0, -8, 0, .3, .3, -.1, .3)],            // turned around by now
+  [1.42, pose(27, .62, 11, 0, -12, 0, -.3, .3, -.6, .3)],         // winds up
+  [1.53, pose(24, .68, 11, 0, -12, 0, -.5, .3, -.8, .3)],
+  [1.62, pose(46, .6, -20, -9, -30, -5, 1.9, .1, 1.7, .1)],       // and hops out of sight
+];
+export const DOOR = { turn: 1.2, gone: 1.7, x: t => track(t, [[0, 0], [.2, -13], [.36, -13], [.55, -5], [.74, 4], [.9, 5], [1.1, 17], [1.3, 15], [1.53, 11], [1.7, -72]]) };
 
 export class LilMe {
   constructor(art) {
@@ -72,10 +86,11 @@ export class LilMe {
 
   pose(s) {
     const v = this.speed(s), k = min(1, v / 880), t = this.t;
-    if (s.fall === 1) {                                 // coming off the wall, flailing
-      const f = this.onFace(s) ? 1 : -1, u = min(1, s.t / s.air), w = 1 - u * .5;
-      return pose(46 - 26 * u, f * (.1 + 1.1 * u), f * -(6 + 14 * u) + 12 * sin(t * 17) * w, -12 - 30 * u, f * -(2 + 12 * u) - 12 * sin(t * 17) * w, -18 - 26 * u,
-        2.2 + sin(t * 19), .4, -2.2 + cos(t * 19), .4, .3);
+    if (s.door) return s.door.out ? this.stroll() : act(s.door.t, DOOR_IN);
+    if (s.fall === 1) {                                 // sliding down the wall. drawn lying on it, the wall does the tilting
+      const w = sin(t * 11), u = clamp(s.t / .3, 0, 1);
+      return this.onFace(s) ? pose(12, 1.5, -46, -2 - 3 * w, -41, -2 + 3 * w, 2.9 + .12 * w, .1, 2.75 - .12 * w, .1, .1)       // palms squeaking
+        : pose(13, -1.42 + .12 * u, 40, -6 - 4 * w, 33, -6 + 4 * w, 1.0, .4, .5, .4, .5);                                       // arms folded, oh well
     }
     if (s.fall === 2) {
       if (s.t < 1.35) return act(s.t, this.onFace(s) ? ON_FACE : ON_BACK);
@@ -122,21 +137,28 @@ export class LilMe {
     return pose(47 - 3 * k - bob * 4.5 * k, .06 + .4 * k, ...f1, ...f2, cos(w) * amp + .15, .4 + 1.3 * k, -cos(w) * amp + .15, .4 + 1.3 * k);
   }
 
+  // In no hurry whatsoever: leaning back, hands in his pockets, shoulders rolling
+  stroll() {
+    const w = 2 * PI * this.phase, r = sin(w), q = cos(w);
+    const step = p => { p -= Math.floor(p); return p < .6 ? [13 * (1 - 2 * p / .6), 0] : [-13 + 26 * (p - .6) / .4, -6 * sin(PI * (p - .6) / .4)]; };
+    return pose(46 + 1.5 * abs(q), -.15 + .04 * r, ...step(this.phase), ...step(this.phase + .5), -.35, 1.2, -.5, 1.3, 1.2 + .4 * r);
+  }
+
   update(s, dt) {
     this.t += dt; this.face = s.wall && s.wallT > 0 && !s.ground ? s.wall : s.face;
+    if (s.door) this.phase += dt * 1.35;
     const v = this.speed(s), { A, duty } = this.stride(v), up = !s.ground && !s.ride && !s.hold;
-    if ((s.ground && !s.brake && !s.skid) || s.ride) this.phase += v * dt * duty / (2 * A);
+    if (!s.door && !s.fall && (s.ground && !s.brake && !s.skid) || s.ride && !s.fall) this.phase += v * dt * duty / (2 * A);
     for (const k of ['fly', 'stick', 'slam', 'cheer']) this[k] = max(0, this[k] - dt);
     if (v > 60) this.cheer = 0;
     const spin = (to, len, from = 0) => { this.flip = { from, to, t: 0, len }; };
     switch (s.event) {
       case 'land': this.squashV = -7; break;
-      case 'splat': this.squashV = -9; break;
+      case 'flop': this.squashV = -3; break;
       case 'jump': this.squashV = 5; if (v > 700) spin(s.face * 2 * PI, .6); break;                    // full speed: somersault
       case 'walljump': this.squashV = 5; spin(s.face * 2 * PI, .42); break;
       case 'backflip': spin(-s.face * 2 * PI, .62, this.rot); break;
       case 'throw': spin(-s.face * (s.v0 > 850 ? 4 : 2) * PI, s.air * .86, this.rot); break;           // fastest one is a double
-      case 'tumble': if (this.onFace(s)) spin(-s.face * 2 * PI, s.air, this.rot); break;
       case 'lache': this.fly = .75; break;
       case 'catch': this.swayV = -s.swing * .011; this.sagV = 90; break;
       case 'grab': this.sagV = 110; break;
@@ -147,24 +169,23 @@ export class LilMe {
     this.swayV += (-60 * this.sway - 3.5 * this.swayV) * dt; this.sway += this.swayV * dt;
     this.sagV += (-420 * this.sag - 20 * this.sagV) * dt; this.sag += this.sagV * dt; if (!s.hold) this.sag = this.sagV = 0;
 
-    this.pivot = s.hold > 1 ? HANG + (s.bar + HANG - s.y) * -1 : s.ground || s.ride ? 0 : this.flip || s.fall || this.fly || this.pivot > 60 ? 50 : this.pivot;
-    if (this.flip && (s.ground || s.ride || s.hold || (this.flip.t += dt / this.flip.len) >= 1)) { this.flip = null; this.rot %= 2 * PI; if (abs(this.rot) > PI) this.rot -= sign(this.rot) * 2 * PI; if (s.fall) this.rot = 0; }
+    this.pivot = s.hold > 1 ? HANG + (s.bar + HANG - s.y) * -1 : s.ground || s.ride ? 0 : this.flip || this.fly || this.pivot > 60 ? 50 : this.pivot;
+    if (this.flip && (s.ground || s.ride || s.hold || (this.flip.t += dt / this.flip.len) >= 1)) { this.flip = null; this.rot %= 2 * PI; if (abs(this.rot) > PI) this.rot -= sign(this.rot) * 2 * PI; }
     if (this.flip) { const q = this.flip.t; this.rot = this.flip.from + (this.flip.to - this.flip.from) * (q * .5 + q * q * (3 - 2 * q) * .5); }
     else if (s.hold === 2) this.rot = this.sway - (s.to > s.rung ? s.face * .2 * sin(2 * PI * min(1, s.t * 1.15)) : 0);
     else if (s.hold === 3) { this.rot = -s.face * swingAt(s.t); this.sway = this.swayV = 0; }
-    else this.rot += ((s.hold ? 0 : s.ride ? -s.kd * tilt(s) : s.ground ? Math.atan(s.slope) * .25 : 0) - this.rot) * (1 - Math.exp(-dt * (s.ride ? 45 : this.fly ? 5 : s.fall ? 9 : 14)));
+    else this.rot += ((s.hold ? 0 : s.fall === 1 ? -s.kd * s.a : s.ride ? -s.kd * tilt(s) : s.ground ? Math.atan(s.slope) * .25 : 0) - this.rot) * (1 - Math.exp(-dt * (s.fall ? 12 : s.ride ? 45 : this.fly ? 5 : 14)));
 
     this.squashV += (-420 * this.squash - 22 * this.squashV) * dt; this.squash += this.squashV * dt;
     const b = this.bag, sw = s.hold === 3 ? this.p?.f1x * .3 || 0 : 0, tx = clamp(-v * sign(s.vx || 1) * this.face * .013 + sw, -9, 9), ty = clamp(-(s.ride ? 0 : s.vy) * .012, -9, 7);
     b.vx += ((tx - b.x) * 260 - b.vx * 13) * dt; b.x += b.vx * dt;
     b.vy += ((ty - b.y) * 260 - b.vy * 13) * dt; b.y += b.vy * dt;
-    const to = this.pose(s), q = 1 - Math.exp(-dt * (s.hold || s.fall || this.fly || this.slam ? 26 : this.stick ? 20 : 45));
+    const to = this.pose(s), q = 1 - Math.exp(-dt * (s.fall || s.door?.out ? 13 : s.door ? 32 : s.hold || this.fly || this.slam ? 26 : this.stick ? 20 : 45));
     if (!this.p) this.p = to; else for (const k in to) this.p[k] += (to[k] - this.p[k]) * q;
     this.slope = s.ground ? s.slope * this.face : 0;
     // what his hands are holding, seen from his feet
-    this.grip = s.hold > 1 ? [[8, s.bar - s.y], [-8, s.bar - s.y]]
+    this.grip = s.door?.knob ? [s.door.knob, s.door.t > .64 ? s.door.knob : null] : s.hold > 1 ? [[8, s.bar - s.y], [-8, s.bar - s.y]]
       : s.hold === 1 && s.t < .62 ? [[(s.lx - s.x) * s.face + 5, s.ly - s.y - 1], s.t < -.16 ? null : [(s.lx - s.x) * s.face + 1, s.ly - s.y - 1]] : null;
-    this.dizzy = s.fall === 2 && s.t < .95;
   }
 
   draw(c, x, y) {
@@ -193,11 +214,6 @@ export class LilMe {
   head(c) {
     c.save(); c.translate(2, -31); c.rotate(-this.p.lean * this.p.nod + this.bag.y * .012);
     if (this.art.head) c.drawImage(this.art.head, -16, -31, 32, 34);
-    if (this.dizzy) for (let i = 0; i < 3; i++) {       // seeing stars
-      const a = this.t * 6 + i * 2.1, x = 24 * cos(a), y = -18 + 9 * sin(a);
-      c.strokeStyle = '#e0a800'; c.lineWidth = 2; c.beginPath();
-      for (let k = 0; k < 3; k++) { const q = k * PI / 3 + a; c.moveTo(x - 4 * cos(q), y - 4 * sin(q)); c.lineTo(x + 4 * cos(q), y + 4 * sin(q)); } c.stroke();
-    }
     c.restore();
   }
   shirt(c) {

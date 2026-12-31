@@ -1,5 +1,6 @@
 // The whole world is this one object. y goes down. Lil me is 100 tall.
 export default {
+  id: 'home', peek: -215,                     // peek: how far left you can see before going over the wall
   start: [170, 600],
   left: -400,                                 // edge of the paper
   ground: [[60, 600], [300, 600], [420, 550], [510, 510], [590, 510], [690, 565], [810, 640], [3140, 640], [3270, 600], [3360, 550]],

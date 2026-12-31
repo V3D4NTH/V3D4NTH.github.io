@@ -6,6 +6,7 @@ for (const d of [1, -1, 0]) for (const j of [false, true]) MOVES.push({ l: d < 0
 
 export function goalAt(L, x, y) {
   const end = L.ground.at(-1)[0];
+  if (!L.void) x = Math.min(end - 20, x);
   if (x > end) return { x: end + 80, y: L.void.y, void: true };
   x = Math.max(L.left + 20, x);
   for (const k of L.curves) if ((x - k.x) * k.dir > -20 && (x - k.x) * k.dir < k.r + 5 && y > k.y - k.r) x = k.x - k.dir * 20;

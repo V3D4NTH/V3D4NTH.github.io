@@ -1,6 +1,12 @@
 // Draws the notebook, the level and the doors. Nothing in here affects movement.
 const INK = '#1b1b1b', PAPER = '#fffdf6';
 export const DOOR = { w: 74, h: 124 };
+// A point on a door as it swings on its left edge towards you. u: across, v: down
+export function onDoor(d, u, v) {
+  const a = d.open * 1.95, cs = Math.cos(a), sn = Math.sin(a);
+  return [d.x - DOOR.w / 2 + DOOR.w * u * cs, d.y - DOOR.h - 9 * sn * u + v * (DOOR.h + 24 * sn * u)];
+}
+export const KNOB = [.85, .54];
 
 let seed = 1;
 const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
@@ -32,8 +38,8 @@ export function makeWorld(L) {
     seed = 300 + n * 11;
     for (const r of L.solids) if (!r.hidden) { sketch(ink, box(r.x, r.y, r.w, r.h)); for (let y = r.y + 24; y < r.y + r.h; y += 26) sketch(thin, [[r.x + 4, y], [r.x + Math.min(r.w - 4, 34), y - 14]], 3); }
     for (const p of L.platforms) sketch(ink, [[p.x, p.y], [p.x + p.w, p.y], [p.x + p.w - 10, p.y + 12], [p.x + 10, p.y + 12], [p.x, p.y]]);
-    const b = L.ladder, hi = b.rungs.at(-1) - 45, lo = b.rungs[0] + 45;
-    for (const m of [-1, 1]) {                         // salmon ladder: two posts with hooks
+    const b = L.ladder, hi = b?.rungs.at(-1) - 45, lo = b?.rungs[0] + 45;
+    if (b) for (const m of [-1, 1]) {                         // salmon ladder: two posts with hooks
       sketch(ink, [[b.x + m * 68, lo], [b.x + m * 68, hi]], 1.5);
       for (const y of b.rungs) sketch(ink, [[b.x + m * 68, y + 12], [b.x + m * 54, y + 4], [b.x + m * 48, y - 7]], 1);
     }
@@ -51,20 +57,19 @@ export function makeWorld(L) {
     c.strokeStyle = '#eba9a9'; c.beginPath(); c.moveTo(70, view.y); c.lineTo(70, view.y + view.h); c.stroke();
 
     const j = n => st.still ? 0 : Math.sin(n * 12.9 + Math.floor(st.t * 5) % 3 * 4.1) * 1.1;
-    const panel = d => {                               // the door itself, swinging on its left edge towards you
-      const a = d.open * 1.95, x = d.x - DOOR.w / 2, y = d.y - DOOR.h, cs = Math.cos(a), sn = Math.sin(a);
-      const at = (u, v) => [x + DOOR.w * u * cs, y - 9 * sn * u + v * (DOOR.h + 24 * sn * u)];   // u: across, v: down
+    const panel = d => {                               // the door itself
+      const a = d.open * 1.95, cs = Math.cos(a), sn = Math.sin(a), at = (u, v) => onDoor(d, u, v);
       const quad = (u0, v0, u1, v1) => { c.beginPath(); [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => { const [px, py] = at(u, v); c.lineTo(px + j(i + u0), py + j(i + 4 + v0)); }); c.closePath(); };
       quad(0, 0, 1, 1); c.fillStyle = d.color; c.fill(); c.fillStyle = `rgba(27,27,27,${.28 * Math.min(1, sn)})`; c.fill();
       c.strokeStyle = INK; c.lineWidth = st.near === d || st.hover === d ? 4.5 : 3; c.stroke();
       c.lineWidth = 1.5; quad(.2, .1, .8, .44); c.stroke(); quad(.2, .62, .8, .92); c.stroke();
-      const [kx, ky] = at(.85, .54); c.fillStyle = INK; c.beginPath(); c.ellipse(kx, ky, Math.max(1.5, 4 * Math.abs(cs)), 4, 0, 0, 7); c.fill();
+      const [kx, ky] = at(...KNOB); c.fillStyle = INK; c.beginPath(); c.ellipse(kx, ky, Math.max(1.5, 4 * Math.abs(cs)), 4, 0, 0, 7); c.fill();
     };
     L.doors.forEach((d, i) => {
       const x = d.x - DOOR.w / 2, y = d.y - DOOR.h;
-      c.fillStyle = '#2a2522'; c.fillRect(x + 1, y + 1, DOOR.w - 2, DOOR.h - 2);
+      c.fillStyle = '#c9bda6'; c.fillRect(x + 1, y + 1, DOOR.w - 2, DOOR.h - 2);
       c.strokeStyle = INK; c.lineWidth = 3; c.stroke(f.doors[i]);
-      c.fillStyle = INK; c.textAlign = 'center'; c.font = `bold 26px "Times New Roman",serif`; c.fillText(d.id, d.x, y - 14);
+      c.fillStyle = INK; c.textAlign = 'center'; c.font = `bold 26px "Times New Roman",serif`; c.fillText(d.label || d.id, d.x, y - 14);
       if (st.near === d && st.play && !st.act) { c.font = 'italic 18px "Times New Roman",serif'; c.fillText(st.touch ? 'tap the door' : 'press E', d.x, y - 42); }
       if (st.act?.d !== d || !st.act.inside) panel(d);
     });
@@ -76,9 +81,16 @@ export function makeWorld(L) {
       const { x, y } = st.goal; c.strokeStyle = '#d33'; c.lineWidth = 4; c.beginPath();
       c.moveTo(x - 9, y - 9); c.lineTo(x + 9, y + 9); c.moveTo(x + 9, y - 9); c.lineTo(x - 9, y + 9); c.stroke();
     }
+    if (L.ladder) bar(c, st); if (L.buzzer) buzzer(c, st);
+    drawMe();
+    if (st.act?.inside) panel(st.act.d);                // he's behind it
+  };
+  function bar(c, st) {
     const b = L.ladder, y = st.bar, r = st.barTilt;
     c.strokeStyle = '#d33'; c.lineWidth = 6; c.beginPath(); c.moveTo(b.x - 64, y - r); c.lineTo(b.x + 64, y + r); c.stroke();
     if (st.tip) { c.fillStyle = INK; c.textAlign = 'center'; c.font = 'italic 18px "Times New Roman",serif'; c.fillText(st.tip, b.x, y + 142); }
+  }
+  function buzzer(c, st) {
     const z = L.buzzer, dn = st.buzz.down;             // the big red buzzer
     c.fillStyle = PAPER; c.strokeStyle = INK; c.lineWidth = 3.2;
     c.fillStyle = '#e02020'; c.beginPath(); c.ellipse(z.x, z.y - 38 + dn * 13, 23, 20, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
@@ -89,7 +101,5 @@ export function makeWorld(L) {
       for (let i = 0; i < 9; i++) { const a = Math.PI * (1 + i / 8), r = 40 + 26 * Math.abs(Math.sin(st.t * 14 + i)); c.moveTo(z.x + 34 * Math.cos(a), z.y - 34 + 34 * Math.sin(a)); c.lineTo(z.x + r * Math.cos(a), z.y - 34 + r * Math.sin(a)); } c.stroke();
       c.save(); c.translate(z.x + 60 + Math.sin(st.t * 70) * 3, z.y - 160); c.rotate(-.08 + Math.sin(st.t * 50) * .03); c.fillStyle = '#e02020'; c.textAlign = 'center'; c.globalAlpha = Math.min(1, u * 2); c.font = 'bold 54px "Times New Roman",serif'; c.fillText('BZZZZT!', 0, 0); c.restore();
     }
-    drawMe();
-    if (st.act?.inside) panel(st.act.d);                // he's behind it
-  };
+  }
 }

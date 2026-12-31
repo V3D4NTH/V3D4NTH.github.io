@@ -14,9 +14,10 @@ export function updateFx(s, dt) {
   if (s.event === 'backflip') burst(s, 7, 240);
   if (s.event === 'grab') burst({ x: s.x, y: s.y - 90 }, 4, 90);
   if (s.event === 'catch' || s.event === 'clank') { burst({ x: s.x - 58, y: s.y - 106 }, 2, 90); burst({ x: s.x + 58, y: s.y - 106 }, 2, 90); }
-  if (s.h > 0 && !s.hold && (wait -= dt) <= 0) { wait = .05; puff(s.x + s.kd * 12, s.y - 5, -s.kd * 40, 60, 4); }
-  if (s.event === 'splat') burst(s, 14, 420);
-  if (s.event === 'throw' || s.event === 'tumble') burst(s, 5, 160);
+  if (s.h > 0 && !s.hold && !s.fall && (wait -= dt) <= 0) { wait = .05; puff(s.x + s.kd * 12, s.y - 5, -s.kd * 40, 60, 4); }
+  if (s.event === 'flop') burst(s, 5, 160);
+  if (s.fall === 1 && s.t > .3 && (wait -= dt) <= 0) { wait = .09; puff(s.x, s.y, -s.kd * 30, -20, 4); }
+  if (s.event === 'throw') burst(s, 5, 160);
   if (s.fall === 2 && s.t > 1.4 && s.t < 2.15 && (wait -= dt) <= 0) { wait = .06; puff(s.x + (Math.random() - .5) * 34, s.y - 20 - Math.random() * 40, (Math.random() - .5) * 90, -20, 4 + Math.random() * 4); }   // dusting off
   for (const p of paper) { p.t += dt; p.vy += 900 * dt; p.vx *= 1 - 2.2 * dt; p.vy *= 1 - 2.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.turn += 9 * dt; }
   paper = paper.filter(p => p.t < p.life);

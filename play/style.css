@@ -1,0 +1,13 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #fffdf6; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#top { position: fixed; top: 12px; left: 16px; right: 16px; display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: baseline; pointer-events: none; }
+#top > * { pointer-events: auto; }
+nav a { margin-right: 12px; }
+#hint { font-style: italic; pointer-events: none; }
+#mode { font: inherit; margin-left: auto; }
+#pad { display: none; }
+@media (pointer: coarse) {
+  .play #pad { position: fixed; bottom: 20px; left: 16px; right: 16px; display: flex; gap: 10px; }
+  #pad button { width: 64px; height: 64px; font-size: 24px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #pad .jump { margin-left: auto; }
+}
