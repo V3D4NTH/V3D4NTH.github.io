@@ -13,9 +13,9 @@ export const T = {
   slope: 0.45, slideSlope: 1.0, slideFriction: 220,
   curveUp: 0.45, curveDown: 0.95,    // gravity on a warped wall: running up it / not
   flipX: 520, flipY: 760,            // backflip off a warped wall
-  hop: 0.36, drop: 0.24,             // salmon ladder: seconds per rung, up / down
-  lache: 0.42, lacheX: 330, lacheY: 620,
-  pullUp: 0.6,                       // seconds to climb over the lip
+  hop: 0.5, drop: 0.24,              // salmon ladder: seconds per rung, up / down
+  lache: 0.85, lacheX: 330, lacheY: 620,
+  pullUp: 0.95,                      // seconds to climb over the lip
   wallSlide: 150, wallJumpX: 440, wallJumpY: 850, wallLock: 0.14, wallCoyote: 0.17,
 };
 
@@ -23,6 +23,7 @@ export const spawn = (x, y) => ({
   x, y, vx: 0, vy: 0, ground: false, slope: 0, face: 1,
   coyote: 0, buffer: 0, held: false, jumping: false,
   wall: 0, wallT: 0, lock: 0, slide: false, skid: false, event: '',
+  fall: 0, falls: 0, air: 0, v0: 0, bar: 0, lx: 0, ly: 0,               // fall: 1 coming off a wall, 2 on the floor
   h: 0, hold: 0, rung: 0, to: 0, t: 0, dirWas: 0, cool: 0, swing: 0,   // hold: 1 ledge, 2 bar, 3 swinging off the bar
   brake: false, kd: 0, ride: 0, a: 0, v: 0,                // on warped wall number ride-1, at angle a, speed v (+ is up)
 });
@@ -50,72 +51,110 @@ export function curveAt(k, x) {
   return u > 0 && u < k.r ? { a: Math.asin(u / k.r), y: k.y - k.r + Math.sqrt(k.r * k.r - u * u) } : null;
 }
 function board(s, n, a, v) {
-  s.ride = n + 1; s.a = a; s.v = v; s.h = 0; s.ground = s.jumping = s.slide = s.skid = s.brake = false; s.slope = 0; s.wall = 0; s.wallT = 0;
+  s.ride = n + 1; s.a = a; s.v = s.v0 = v; s.h = 0; s.ground = s.jumping = s.slide = s.skid = s.brake = false; s.slope = 0; s.wall = 0; s.wallT = 0;
+}
+const smooth = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+// Smooth path through [time, value] points
+export function track(u, pts) {
+  if (u <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (u <= pts[i][0]) { const [t0, a] = pts[i - 1], [t1, b] = pts[i]; return a + (b - a) * smooth((u - t0) / (t1 - t0)); }
+  return pts.at(-1)[1];
 }
 // How far he leans off the wall. Flat to it on the bend, more upright on the sheer part.
-export const tilt = s => s.a - 1.25 * Math.min(1, s.h / 70);
+export const tilt = s => s.a - 1.25 * smooth(s.h / 70);
+// Swing off the bar: a little forward, a big back, a bigger forward. + is the way he's going.
+export const swingAt = t => -(0.2 + 0.85 * t) * Math.sin(Math.PI + 2.35 * Math.PI * t);
+
+// Stop being on a wall: his feet were on it, now they're under him
+function peelOff(s, k) {
+  const q = tilt(s); s.x -= k.dir * Math.sin(q) * 50; s.y += 50 - Math.cos(q) * 50;
+  s.ride = s.hold = 0; s.h = 0; s.buffer = 0; s.face = k.dir;
+}
 function flipOff(s, k) {
-  const sn = Math.sin(s.a), cs = Math.cos(s.a), q = tilt(s);
+  const sn = Math.sin(s.a), cs = Math.cos(s.a);
   s.vx = -k.dir * (T.flipX * sn - Math.min(0, s.v) * cs * 0.5);
   s.vy = -T.flipY - Math.max(0, s.v) * sn * 0.3;
-  s.x -= k.dir * Math.sin(q) * 50; s.y += 50 - Math.cos(q) * 50;   // feet were on the wall, now they're under him
-  s.ride = s.hold = 0; s.h = 0; s.buffer = 0; s.jumping = true;
-  s.face = k.dir; s.lock = 0.25; s.event = 'backflip';
+  peelOff(s, k); s.jumping = true; s.lock = 0.25; s.event = 'backflip';
+}
+// Velocity that lands him on x,y after rising `over` above the higher end
+function lob(s, x, y, over) {
+  const top = Math.min(s.y, y) - over, t = Math.sqrt(2 * (s.y - top) / T.gravity) + Math.sqrt(2 * (y - top) / T.gravity);
+  s.vy = -Math.sqrt(2 * T.gravity * (s.y - top)); s.vx = (x - s.x) / t; return t;
+}
+// Ran out of steam: comes off the wall flailing
+function tumble(s, k) {
+  peelOff(s, k); s.fall = 1; s.falls++; s.t = 0; s.air = lob(s, k.x - k.dir * 40, k.y, 14); s.v = 0; s.jumping = false; s.event = 'tumble';
+}
+// Flat out on the floor, then up, then dusting himself off. Press anything to hurry him.
+function floored(s, i, dir, L) {
+  const hurry = dir || i.j; s.t += DT * (hurry && s.t > 0.3 ? 2.2 : 1);
+  s.vx = toward(s.vx, 0, 1500 * DT); s.x += s.vx * DT;
+  const g = surface(L, s.x, s.y - 14, s.y + 14); if (g) { s.y = g.y; s.slope = g.slope; }
+  if ((s.t > 1.35 && hurry) || s.t > 2.3) { s.fall = 0; s.t = 0; s.buffer = 0; }
 }
 // The sheer part of a warped wall
 function claw(s, dir, k) {
   const push = dir * k.dir;
-  s.v -= T.gravity * (push > 0 && s.v > 0 ? T.curveUp : T.curveDown) * DT;
+  s.v -= T.gravity * (push > 0 ? T.curveUp : T.curveDown) * DT;
   s.h += s.v * DT; s.face = k.dir; s.vx = 0; s.vy = -s.v;
-  if (s.h <= 0) { s.h = 0; s.a = Math.PI / 2 - 1e-4; }
   s.x = k.x + k.dir * (k.r - HW * Math.min(1, s.h / 70)); s.y = k.y - k.r - s.h;
   if (s.buffer > 0) return flipOff(s, k);
+  if (s.v <= 0) return tumble(s, k);
   if (s.h >= k.up - REACH && push > 0) {
-    s.hold = 1; s.t = -0.2; s.v = s.vy = 0; s.h = k.up - REACH; s.y = k.y - k.r - s.h; s.x = k.x + k.dir * (k.r - HW); s.event = 'grab';
+    s.hold = 1; s.t = -0.3; s.v = s.vy = 0; s.h = k.up - REACH; s.y = k.y - k.r - s.h; s.x = k.x + k.dir * (k.r - HW);
+    s.lx = k.x + k.dir * k.r; s.ly = k.y - k.r - k.up; s.event = 'grab';
   }
 }
+// Hanging off the lip, then: legs back, kip, chest over, knee up, stand
 function ledge(s, i, dir, L) {
-  const k = L.curves[s.ride - 1], lip = k.y - k.r - k.up;
+  const k = L.curves[s.ride - 1];
   s.vx = s.vy = 0;
-  if (s.t <= 0) {                                        // hanging
+  if (s.t <= 0) {
     if (s.t < 0) s.t = Math.min(0, s.t + DT);
     if (s.buffer > 0 && dir * k.dir <= 0) return flipOff(s, k);
-    if (i.d) { s.hold = 0; s.v = -40; s.h = k.up - REACH - 1; return; }
+    if (i.d) return tumble(s, k);
     if (s.t < 0 || !(dir * k.dir > 0 || s.buffer > 0)) return;
   }
-  s.t += DT / T.pullUp;                                  // up and over
-  const up = Math.min(1, s.t / 0.7), over = Math.max(0, (s.t - 0.6) / 0.4);
-  s.y = lip + REACH * (1 - up * up * (3 - 2 * up)); s.x = k.x + k.dir * (k.r - HW + over * (HW + 28));
-  if (s.t >= 1) { s.y = lip; s.hold = s.ride = 0; s.h = s.t = 0; s.buffer = 0; s.ground = true; s.slope = 0; s.vx = k.dir * 60; }
+  s.t += DT / T.pullUp;
+  s.y = s.ly + REACH - track(s.t, [[0, 0], [.16, -7], [.36, 44], [.52, 80], [.66, REACH]]);
+  s.x = s.lx + k.dir * track(s.t, [[0, -HW], [.42, -HW], [.8, 26], [1, 30]]);
+  if (s.t >= 1) { s.y = s.ly; s.hold = s.ride = 0; s.h = s.t = 0; s.buffer = 0; s.ground = true; s.slope = 0; s.vx = k.dir * 60; }
 }
 function bar(s, i, dir, L) {
-  const R = L.ladder.rungs, top = R.length - 1, feet = n => R[n] + HANG, fresh = dir && !s.dirWas;
+  const R = L.ladder.rungs, top = R.length - 1, fresh = dir && !s.dirWas;
   s.vx = s.vy = 0; s.x += (L.ladder.x - s.x) * 0.12;
-  if (s.hold === 3) {                                    // lache: swing back, swing through, let go
+  if (s.hold === 3) {                                    // lache
     s.t += DT / T.lache;
     if (s.t < 1) return;
-    s.x = L.ladder.x + s.face * 48; s.y = R[s.rung] + 88;
+    const q = swingAt(1);
+    s.x = L.ladder.x + s.face * Math.sin(q) * 62; s.y = R[s.rung] + Math.cos(q) * 62 + 50;
     s.vx = s.face * T.lacheX; s.vy = -T.lacheY; s.hold = 0; s.cool = 0.4; s.jumping = false; s.lock = 0.6; s.event = 'lache'; return;
   }
-  if (s.to !== s.rung) {                                 // between rungs, bar and all
-    const up = s.to > s.rung; s.t += DT / (up ? T.hop : T.drop);
-    const q = Math.min(1, s.t), e = up ? Math.max(0, (q - 0.25) / 0.75) : q, dip = up ? 12 * Math.sin(Math.PI * Math.min(1, q / 0.35)) : 0;
-    s.y = feet(s.rung) + (feet(s.to) - feet(s.rung)) * (up ? 1 - (1 - e) ** 2 * (1 - 0.6 * e) : e * e) + dip;
-    if (q >= 1) { s.rung = s.to; s.t = 0; s.y = feet(s.rung); s.event = 'clank'; }
+  if (s.to !== s.rung) {                                 // he throws himself up first, the bar follows
+    const up = s.to > s.rung, from = R[s.rung], gap = R[s.to] - from; s.t += DT / (up ? T.hop : T.drop);
+    if (up) {
+      s.y = from + HANG + gap * track(s.t, [[0, 0], [.22, -.07], [.55, .34], [.82, 1.06], [1, 1]]);
+      s.bar = from + gap * track(s.t, [[0, 0], [.46, 0], [.82, 1.07], [.92, 1]]);
+    } else { s.y = from + HANG + gap * Math.min(1, s.t) ** 2; s.bar = s.y - HANG; }
+    if (s.t >= 1) { s.rung = s.to; s.t = 0; s.y = R[s.rung] + HANG; s.bar = R[s.rung]; s.event = 'clank'; }
     return;
   }
-  s.y = feet(s.rung);
-  if (s.rung === top && (fresh || s.buffer > 0)) { s.face = dir || s.face; s.hold = 3; s.t = 0; s.buffer = 0; }
+  s.bar = R[s.rung]; s.y = s.bar + HANG;
+  if (s.rung === top) {                                  // up here you have to pick a side
+    if (fresh || (dir && s.buffer > 0)) { s.face = dir; s.hold = 3; }
+    else if (i.d) s.to = top - 1;
+    s.t = 0; s.buffer = 0;
+  }
   else if (s.buffer > 0) { s.to = s.rung + 1; s.t = 0; s.buffer = 0; }
   else if (i.d) { if (s.rung) { s.to = s.rung - 1; s.t = 0; } else { s.hold = 0; s.cool = 0.4; s.jumping = false; } }
   else if (dir) s.face = dir;
 }
 function ride(s, dir, L) {
-  const k = L.curves[s.ride - 1], push = dir * k.dir;
+  const k = L.curves[s.ride - 1], push = dir * k.dir, max = k.max || Math.PI / 2;
   s.kd = k.dir;
   if (s.h > 0) return claw(s, dir, k);
-  s.v -= T.gravity * Math.sin(s.a) * (push > 0 && s.v > 0 ? T.curveUp : T.curveDown) * DT;
-  if (push > 0 && s.v < T.run) s.v += T.accel * 0.6 * Math.cos(s.a) * DT;
+  s.v -= T.gravity * Math.sin(s.a) * (push > 0 && s.v > 0 ? k.g || T.curveUp : T.curveDown) * DT;
+  if (push > 0 && s.v < T.run && s.a < 1) s.v += T.accel * 0.6 * Math.cos(s.a) * DT;
   if (push < 0) s.v -= T.accel * 0.6 * DT;
   if (!push && s.a < 0.35) s.v = toward(s.v, 0, T.friction * 0.4 * DT);
   s.a += s.v / k.r * DT;
@@ -123,11 +162,13 @@ function ride(s, dir, L) {
   const sn = Math.sin(s.a), cs = Math.cos(s.a);
   s.vx = k.dir * s.v * cs; s.vy = -s.v * sn;
   if (s.a <= 0) { s.ride = 0; s.ground = true; s.slope = 0; s.x = k.x; s.y = k.y; s.vx = k.dir * s.v; s.vy = 0; return; }
-  if (s.a >= Math.PI / 2 && k.up) { s.a = Math.PI / 2; s.h = 0.01; return claw(s, dir, k); }
-  if (s.a >= Math.PI / 2) {                              // off the top, straight up
-    s.ride = 0; s.x = k.x + k.dir * (k.r - HW); s.y = k.y - k.r; s.vx = 0; s.vy = -s.v; s.event = 'top'; return;
-  }
   s.x = k.x + k.dir * k.r * sn; s.y = k.y - k.r + k.r * cs;
+  if (s.a >= max) {
+    if (k.up) { s.a = max; s.h = 0.01; return claw(s, dir, k); }
+    const to = k.throws.find(q => s.v0 < q.under);       // thrown off the end of the overhang
+    peelOff(s, k); s.air = lob(s, to.x, to.y, 90); s.lock = s.air; s.jumping = false; s.event = 'throw'; return;
+  }
+  if ((s.v <= 0 && s.a > 1.25) || (s.v < 140 && s.a > Math.PI / 2)) return tumble(s, k);
   if (s.buffer > 0) {
     if (s.a > 0.6) flipOff(s, k);                       // steep enough: backflip
     else { s.ride = 0; s.buffer = 0; s.jumping = true; s.vx += -k.dir * T.jump * sn * 0.6; s.vy -= T.jump * cs; s.event = 'jump'; }
@@ -136,8 +177,10 @@ function ride(s, dir, L) {
 
 const toward = (v, to, d) => v < to ? Math.min(to, v + d) : Math.max(to, v - d);
 
+const LIMP = { l: false, r: false, d: false, j: false };
 // i = { l, r, d, j } booleans
 export function step(s, i, L) {
+  if (s.fall === 1) i = LIMP;
   const dir = (i.r ? 1 : 0) - (i.l ? 1 : 0);
   s.event = '';
   s.buffer = i.j && !s.held ? T.buffer : s.buffer - DT;
@@ -145,6 +188,8 @@ export function step(s, i, L) {
   s.coyote -= DT; s.wallT -= DT; s.lock -= DT;
 
   s.cool -= DT;
+  if (s.fall === 2) { s.dirWas = dir; return floored(s, i, dir, L); }
+  if (s.fall === 1) s.t += DT;
   if (s.hold) { if (s.hold === 1) ledge(s, i, dir, L); else bar(s, i, dir, L); s.dirWas = dir; return; }
   s.dirWas = dir;
   if (s.ride) return ride(s, dir, L);
@@ -184,10 +229,12 @@ export function step(s, i, L) {
   for (const r of L.solids) {
     if (s.y <= r.y + 8 || s.y - H >= r.y + r.h - 4) continue;
     if (nx + HW > r.x && nx - HW < r.x + r.w) {
-      hit = s.x < r.x + r.w / 2 ? 1 : -1;
-      nx = hit > 0 ? r.x - HW : r.x + r.w + HW;
-      if (s.vx * hit > 0) s.vx = 0;
-    } else if (Math.abs(nx + HW - r.x) < 1) hit = 1;
+      const side = s.x < r.x + r.w / 2 ? 1 : -1;
+      nx = side > 0 ? r.x - HW : r.x + r.w + HW;
+      if (s.vx * side > 0) s.vx = 0;
+      if (!r.slick) hit = side;
+    } else if (r.slick) continue;
+    else if (Math.abs(nx + HW - r.x) < 1) hit = 1;
     else if (Math.abs(nx - HW - r.x - r.w) < 1) hit = -1;
   }
   s.x = nx;
@@ -208,8 +255,8 @@ export function step(s, i, L) {
     s.vy = Math.min(s.vy, T.maxFall);
     s.y += s.vy * DT;
     const b = L.ladder, grab = b.rungs[0] + HANG;            // hands cross the bar: catch it
-    if (s.cool <= 0 && !i.d && Math.abs(s.x - b.x) < 42 && (oldY - grab) * (s.y - grab) <= 0 && s.y !== oldY) {
-      s.hold = 2; s.rung = s.to = 0; s.t = 0; s.y = grab; s.swing = s.vx; s.vx = s.vy = 0; s.buffer = 0; s.jumping = false; s.wall = 0; s.wallT = 0; s.event = 'catch'; return;
+    if (!s.fall && s.cool <= 0 && !i.d && Math.abs(s.x - b.x) < 42 && (oldY - grab) * (s.y - grab) <= 0 && s.y !== oldY) {
+      s.hold = 2; s.rung = s.to = 0; s.t = 0; s.y = grab; s.bar = b.rungs[0]; s.swing = s.vx; s.vx = s.vy = 0; s.buffer = 0; s.jumping = false; s.wall = 0; s.wallT = 0; s.event = 'catch'; return;
     }
     if (s.vy < 0) {
       for (const r of L.solids) {
@@ -217,7 +264,7 @@ export function step(s, i, L) {
         if (s.x + 12 > r.x && s.x - 12 < r.x + r.w && oldY - H >= b - 4 && s.y - H < b) { s.y = b + H; s.vy = 0; }
       }
     }
-    for (let n = 0; n < L.curves.length; n++) {               // land on one
+    if (!s.fall) for (let n = 0; n < L.curves.length; n++) {  // land on one
       const k = L.curves[n], q = curveAt(k, s.x);
       if (!q || s.y < q.y || s.y > k.y + 40) continue;
       const sn = Math.sin(q.a), cs = Math.cos(q.a);
@@ -229,6 +276,7 @@ export function step(s, i, L) {
       if (g) {
         s.event = s.vy > 350 ? 'land' : '';
         s.y = g.y; s.slope = g.slope; s.vy = 0; s.ground = true; s.jumping = false;
+        if (s.fall) { s.fall = 2; s.t = 0; s.vx *= 0.45; s.event = 'splat'; }
       }
     }
   }

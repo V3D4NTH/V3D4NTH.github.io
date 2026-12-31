@@ -27,10 +27,10 @@ class Heap {
 // Returns a list of inputs, one per physics tick, or null
 function search(from, goal, L, { limit = 30000, HOLD = 10, cell = 28, cvx = 220, cvy = 260, W = 1.7 } = {}) {
   const done = s => goal.void ? s.y > 900 && s.x > L.ground.at(-1)[0]
-    : s.ground && Math.abs(s.x - goal.x) < 16 && Math.abs(s.y - goal.y) < 12 && Math.abs(s.vx) < 230;
+    : s.ground && !s.fall && Math.abs(s.x - goal.x) < 16 && Math.abs(s.y - goal.y) < 12 && Math.abs(s.vx) < 230;
   const h = s => W * Math.max(Math.abs(goal.x - s.x) / 700, goal.void ? 0 : (s.y - goal.y) / 480);
   const key = s => (((((s.x / cell | 0) * 512 + ((s.y + 800) / cell | 0)) * 32 + Math.round(s.vx / cvx) + 16) * 64
-    + (s.ground ? 63 : Math.round(s.vy / cvy) + 30)) * 8 + (s.wall + 1) * 2 + +s.held) * 64 + (s.hold ? s.hold * 16 + Math.min(15, (s.t + 0.2) * 12 | 0) : 0);
+    + (s.ground ? 63 : Math.round(s.vy / cvy) + 30)) * 8 + (s.wall + 1) * 2 + +s.held) * 128 + (s.fall ? 64 + Math.min(63, s.t * 20 | 0) : s.hold ? s.hold * 16 + Math.min(15, (s.t + 0.3) * 12 | 0) : 0);
   const open = new Heap(), seen = new Set();
   open.push({ s: { ...from }, g: 0, f: h(from), prev: null });
   for (let n = 0; n < limit && open.a.length; n++) {
@@ -48,19 +48,16 @@ function search(from, goal, L, { limit = 30000, HOLD = 10, cell = 28, cvx = 220,
   }
   return null;
 }
-// Straight there if he can. If it's on top of a warped wall, back up first and take a run at it.
+// Straight there if he can, otherwise by way of one of the level's detours
 export function plan(from, goal, L) {
-  const straight = search(from, goal, L);
-  if (straight || goal.void) return straight;
-  for (const k of L.curves) {
-    const top = k.x + k.dir * k.r;
-    if ((goal.x - top) * k.dir < 0 || Math.abs(goal.x - top) > 260 || goal.y > k.y - k.r) continue;
-    const x = k.x - k.dir * 480, g = surface(L, x, k.y - 200, k.y + 200), back = g && search(from, { x, y: g.y }, L);
-    if (!back) continue;
-    const s = { ...from }; for (const m of back) step(s, m, L);
-    const run = search(s, goal, L); if (run) return back.concat(run);
-  }
-  return null;
+  const inside = (x, [a, b]) => x >= a && x <= b;
+  const d = L.detours.find(d => inside(from.x, d.from) && inside(goal.x, d.to));
+  const straight = search(from, goal, L, { limit: d ? 6000 : 30000 });
+  if (straight || !d) return straight;
+  const first = search(from, { x: d.via[0], y: d.via[1] }, L); if (!first) return null;
+  const s = { ...from }; for (const m of first) step(s, m, L);
+  const rest = search(s, goal, L);
+  return rest && first.concat(rest);
 }
 function unwind(n) {
   const out = [];

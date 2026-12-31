@@ -6,7 +6,7 @@
 import { LilMe, loadArt } from './character.js';
 import { spawn } from './physics.js';
 const art = await loadArt(), cv = document.querySelector('canvas'), c = cv.getContext('2d'), W = 1400, H = 1130; cv.width = W; cv.height = H;
-const poses = { idle: {}, jog: { vx: 200 }, run: { vx: 540 }, sprint: { vx: 880 }, 'letting go': { vx: 300, brake: true }, 'turning (skid)': { vx: -300, skid: true }, jump: { ground: false, vy: -600, vx: 300 }, fall: { ground: false, vy: 700, vx: 200 }, 'wall slide': { ground: false, vy: 150, wall: 1, wallT: 1 }, slide: { vx: 500, slide: true }, 'up the wall': { ground: false, ride: 1, kd: 1, a: 1.1, v: 700 }, 'on the bar': { ground: false, hold: 2 } };
+const poses = { idle: {}, jog: { vx: 200 }, run: { vx: 540 }, sprint: { vx: 880 }, 'letting go': { vx: 300, brake: true }, 'turning (skid)': { vx: -300, skid: true }, jump: { ground: false, vy: -600, vx: 300 }, fall: { ground: false, vy: 700, vx: 200 }, 'wall slide': { ground: false, vy: 150, wall: 1, wallT: 1 }, slide: { vx: 500, slide: true }, 'on the bar': { ground: false, hold: 2, bar: -112 }, 'other way': { face: -1 }, 'run, other way': { vx: -540, face: -1 } };
 const all = Object.entries(poses).map(([name, o]) => ({ name, s: { ...spawn(0, 0), ground: true, ...o }, me: new LilMe(art) }));
 let last = performance.now();
 (function f(now = last) {

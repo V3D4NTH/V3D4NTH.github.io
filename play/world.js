@@ -19,17 +19,18 @@ export function makeWorld(L) {
     sketch(ink, L.ground); const [ex, ey] = L.ground.at(-1); sketch(ink, [[ex, ey], [ex - 14, ey + 260], [ex + 6, ey + 900]]);
     seed = 200 + n * 13;
     for (const k of L.curves) {                         // warped walls
-      const p = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; p.push([k.x + k.dir * k.r * Math.sin(a), k.y - k.r + k.r * Math.cos(a)]); }
+      const p = []; for (let i = 0; i <= 16; i++) { const a = i / 16 * (k.max || Math.PI / 2); p.push([k.x + k.dir * k.r * Math.sin(a), k.y - k.r + k.r * Math.cos(a)]); }
+      if (k.outline) p.push(...k.outline);
       sketch(ink, p, 1.4);
     }
     seed = 5;
-    for (const k of L.curves) for (let i = 1; i < 10; i++) { const a = i / 10 * Math.PI / 2, sn = Math.sin(a), cs = Math.cos(a); thin.moveTo(k.x + k.dir * (k.r + 7) * sn, k.y - k.r + (k.r + 7) * cs); thin.lineTo(k.x + k.dir * ((k.r + 21) * sn + 5), k.y - k.r + (k.r + 21) * cs); }
+    for (const k of L.curves) for (let i = 1; i < 14; i++) { const a = i / 14 * (k.max || Math.PI / 2), sn = Math.sin(a), cs = Math.cos(a); thin.moveTo(k.x + k.dir * (k.r + 7) * sn, k.y - k.r + (k.r + 7) * cs); thin.lineTo(k.x + k.dir * ((k.r + 21) * sn + 5), k.y - k.r + (k.r + 21) * cs); }
     for (let i = 1; i < L.ground.length; i++) {        // hatching under the floor
       const [ax, ay] = L.ground[i - 1], [bx, by] = L.ground[i];
       for (let x = ax + 20; x < bx; x += 46) { if (L.curves.some(k => (x - k.x) * k.dir > 0 && (x - k.x) * k.dir < k.r + 150)) continue; const y = ay + (by - ay) * (x - ax) / (bx - ax); thin.moveTo(x, y + 7); thin.lineTo(x - 9 + rnd() * 6, y + 20 + rnd() * 8); }
     }
     seed = 300 + n * 11;
-    for (const r of L.solids) { sketch(ink, box(r.x, r.y, r.w, r.h)); for (let y = r.y + 24; y < r.y + r.h; y += 26) sketch(thin, [[r.x + 4, y], [r.x + Math.min(r.w - 4, 34), y - 14]], 3); }
+    for (const r of L.solids) if (!r.hidden) { sketch(ink, box(r.x, r.y, r.w, r.h)); for (let y = r.y + 24; y < r.y + r.h; y += 26) sketch(thin, [[r.x + 4, y], [r.x + Math.min(r.w - 4, 34), y - 14]], 3); }
     for (const p of L.platforms) sketch(ink, [[p.x, p.y], [p.x + p.w, p.y], [p.x + p.w - 10, p.y + 12], [p.x + 10, p.y + 12], [p.x, p.y]]);
     const b = L.ladder, hi = b.rungs.at(-1) - 45, lo = b.rungs[0] + 45;
     for (const m of [-1, 1]) {                         // salmon ladder: two posts with hooks
@@ -78,6 +79,16 @@ export function makeWorld(L) {
     const b = L.ladder, y = st.bar, r = st.barTilt;
     c.strokeStyle = '#d33'; c.lineWidth = 6; c.beginPath(); c.moveTo(b.x - 64, y - r); c.lineTo(b.x + 64, y + r); c.stroke();
     if (st.tip) { c.fillStyle = INK; c.textAlign = 'center'; c.font = 'italic 18px "Times New Roman",serif'; c.fillText(st.tip, b.x, y + 142); }
+    const z = L.buzzer, dn = st.buzz.down;             // the big red buzzer
+    c.fillStyle = PAPER; c.strokeStyle = INK; c.lineWidth = 3.2;
+    c.fillStyle = '#e02020'; c.beginPath(); c.ellipse(z.x, z.y - 38 + dn * 13, 23, 20, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = '#ff9d8f'; c.beginPath(); c.arc(z.x - 3, z.y - 37 + dn * 13, 13, 3.6, 4.5); c.stroke();
+    c.fillStyle = PAPER; c.strokeStyle = INK; c.beginPath(); c.rect(z.x - 31, z.y - 38 + 12 * .3, 62, 12); c.rect(z.x - 21, z.y - 22, 42, 22); c.fill(); c.stroke();
+    if (st.buzz.t > 0) {
+      const u = st.buzz.t; c.strokeStyle = '#e02020'; c.lineWidth = 4; c.beginPath();
+      for (let i = 0; i < 9; i++) { const a = Math.PI * (1 + i / 8), r = 40 + 26 * Math.abs(Math.sin(st.t * 14 + i)); c.moveTo(z.x + 34 * Math.cos(a), z.y - 34 + 34 * Math.sin(a)); c.lineTo(z.x + r * Math.cos(a), z.y - 34 + r * Math.sin(a)); } c.stroke();
+      c.save(); c.translate(z.x + 60 + Math.sin(st.t * 70) * 3, z.y - 160); c.rotate(-.08 + Math.sin(st.t * 50) * .03); c.fillStyle = '#e02020'; c.textAlign = 'center'; c.globalAlpha = Math.min(1, u * 2); c.font = 'bold 54px "Times New Roman",serif'; c.fillText('BZZZZT!', 0, 0); c.restore();
+    }
     drawMe();
     if (st.act?.inside) panel(st.act.d);                // he's behind it
   };

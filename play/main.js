@@ -1,9 +1,9 @@
 import L from './level.js';
-import { step, spawn, DT, HANG } from './physics.js';
+import { step, spawn, DT } from './physics.js';
 import { plan, goalAt } from './nav.js';
 import { LilMe, loadArt } from './character.js';
 import { makeWorld, DOOR } from './world.js';
-import { updateFx, drawFx } from './fx.js';
+import { updateFx, drawFx, confetti } from './fx.js';
 
 const $ = q => document.querySelector(q), canvas = $('canvas'), c = canvas.getContext('2d');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
@@ -12,7 +12,7 @@ const drawWorld = makeWorld(L), me = new LilMe(await loadArt());
 // come back out of the door you went into
 const back = L.doors.find(d => d.id === sessionStorage.from); delete sessionStorage.from;
 const s = spawn(...(back ? [back.x, back.y] : L.start));
-const st = { t: 0, still, touch, play: false, near: null, hover: null, goal: null, act: null, bar: L.ladder.rungs[0], barTilt: 0, tip: '' };
+const st = { t: 0, still, touch, play: false, near: null, hover: null, goal: null, act: null, bar: L.ladder.rungs[0], barTilt: 0, tip: '', buzz: { down: 0, t: 0, ready: true } };
 let barV = 0;
 for (const d of L.doors) { d.open = d === back ? 1 : 0; d.swing = 0; }
 if (back && !still) st.act = { d: back, t: 0, out: true, k: 1, inside: true };
@@ -36,7 +36,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyM' && !e.repeat) return setMode(!st.play);
   if (!st.play || e.target.closest?.('a,button')) return;
-  if (e.code === 'KeyE' || e.code === 'Enter') { if (st.near) enter(st.near); }
+  if (e.code === 'KeyE' || e.code === 'Enter') { if (st.near) enter(st.near); else if (atBuzzer()) buzz(); }
   if (MAP[e.code]) { keys[MAP[e.code]] = true; if (!e.repeat) taps[MAP[e.code]] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
@@ -91,10 +91,23 @@ function updateDoors() {
 }
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 
+// Get to the top, slam the buzzer
+function buzz() {
+  st.buzz.ready = false; st.buzz.wait = .22; s.face = Math.sign(L.buzzer.x - s.x) || s.face; s.vx = 0;
+  me.hitBuzzer();
+}
+const atBuzzer = () => s.ground && !s.fall && Math.abs(s.x - L.buzzer.x) < 46 && Math.abs(s.y - L.buzzer.y) < 4;
+function updateBuzzer() {
+  const z = st.buzz;
+  if (z.wait > 0 && (z.wait -= DT) <= 0) { z.t = 1.5; z.down = 1; confetti(L.buzzer.x, L.buzzer.y - 60); }     // his hand lands
+  z.t = Math.max(0, z.t - DT); if (z.t < 1.1) z.down += (0 - z.down) * .06;
+  if (z.ready && atBuzzer()) buzz();
+  if (s.x > -170) z.ready = true;
+}
 // The bar goes where he takes it, then drops back to the bottom rung
 function updateBar() {
   const rest = L.ladder.rungs[0], held = s.hold > 1;
-  if (held) { st.bar = s.y - HANG; barV = 0; st.barTilt = s.to !== s.rung ? Math.sin(s.t * 9) * 5 : st.barTilt * .9; }
+  if (held) { st.bar = s.bar; barV = 0; st.barTilt = s.to > s.rung && s.t > .46 ? Math.sin((s.t - .46) * 11) * 7 * (1 - s.t) * 2 : st.barTilt * .9; }
   else { barV += 1600 * DT; st.bar += barV * DT; if (st.bar > rest) { st.bar = rest; barV *= -.3; if (Math.abs(barV) < 40) barV = 0; } st.barTilt *= .9; }
   st.tip = !st.play || s.hold !== 2 || s.to !== s.rung ? '' : s.rung === L.ladder.rungs.length - 1 ? 'left or right to fly off' : s.rung ? '' : 'jump to climb, down to drop';
 }
@@ -118,7 +131,7 @@ function update() {
   else { s.event = ''; s.vx = 0; if (!st.act.out) s.x = st.act.x0 + (st.act.d.x - st.act.x0) * st.act.k; }
   const walking = st.act && st.act.k > .02 && st.act.k < .98;
   me.update(st.act ? { ...s, ground: true, brake: false, skid: false, slide: false, vx: walking ? 170 * s.face : 0 } : s, DT);
-  updateFx(s, DT); updateDoors(); updateBar();
+  updateFx(s, DT); updateDoors(); updateBar(); updateBuzzer();
   st.near = s.ground && L.doors.find(d => Math.abs(d.x - s.x) < 42 && Math.abs(d.y - s.y) < 4) || null;
   if (s.y > L.void.y) leave(L.void.href);
 }
