@@ -1,4 +1,5 @@
-import { step, spawn, hands, DT } from './physics.js';
+import { step, spawn, hands, lob, surface, DT } from './physics.js';
+import { swinging, cue } from './rock.js';
 import { plan, goalAt } from './nav.js';
 import { LilMe, loadArt, DOOR as WALK } from './character.js';
 import { makeWorld, onDoor, KNOB, DOOR } from './world.js';
@@ -6,20 +7,22 @@ import { updateFx, drawFx, confetti, poof, splinters } from './fx.js';
 import { TOPS, BOTTOMS } from './wardrobe.js';
 
 const L = (await import(document.body.dataset.level || './level.js')).default;
-const $ = q => document.querySelector(q), canvas = $('canvas'), c = canvas.getContext('2d');
+const $ = q => document.querySelector(q), canvas = $('canvas'), c = canvas.getContext('2d', { alpha: false });
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
 const drawWorld = makeWorld(L), me = new LilMe(await loadArt());
 
 // come back out of the door you went into
 const FROM = 'from:' + L.id, from = sessionStorage[FROM] || L.enterBy, back = L.doors.find(d => d.id === from); delete sessionStorage[FROM];
 const s = spawn(...(back ? [back.x, back.y] : L.start));
-if (from === 'pole') { const [x, y] = L.ground.at(-1); Object.assign(s, { x: x + 15, y: y + 95, hold: 1, lx: x, ly: y, kd: -1, face: -1, t: .001 }); }     // climbing back up over the edge
+if (from === 'pole') {                         // back up the rope: lets go of it and lands on the edge
+  const [x, y] = L.ground.at(-1), to = x - 45; Object.assign(s, { x: L.pole.rope, y: y + 40, face: -1, cool: 1 }); s.lock = lob(s, to, surface(L, to, y - 99, y + 99).y, 60); me.fly = .75;
+}
 else if (!back && L.arrive === 'pole') Object.assign(s, { x: L.pole.x - 9, y: -140, hold: 5, vy: 640 });
 const st = { t: 0, table: 0, still, touch, play: false, near: null, hover: null, goal: null, act: null, bar: L.ladder?.rungs[0], barTilt: 0, tip: null, buzz: { down: 0, t: 0, ready: true } };
 let barV = 0;
 for (const d of L.doors) { d.open = d === back ? 1 : 0; d.swing = 0; }
 if (back && !still) st.act = { d: back, t: 0, out: true, k: 1, inside: true };
-let route = null, tick = 0, shrug = 0, fade = back || s.hold ? 1 : 0, camMin = L.peek ?? L.left, cam = { x: s.x, y: s.y - 120 }, view, scale;
+let route = null, tick = 0, shrug = 0, fade = back || s.hold || from === 'pole' ? 1 : 0, camMin = L.peek ?? L.left, cam = { x: s.x, y: s.y - 120 }, view, scale;
 
 // ---- clothes ----
 const CLOTHES = { tops: TOPS, bottoms: BOTTOMS }, slabs = L.solids.filter(r => r.slab);
@@ -43,8 +46,8 @@ function setMode(play) {
   route = st.goal = null; for (const k in keys) keys[k] = false;
   document.body.classList.toggle('play', play);
   $('#mode').textContent = play ? 'play mode' : 'mouse mode';
-  $('#hint').textContent = !play ? 'click a door, or anywhere' : touch ? '' : 'arrows / WASD, keep running to build speed, down to slide, E to enter';
 }
+$('#modes small').textContent = touch ? 'tap to toggle' : 'press m to toggle';
 $('#mode').onclick = e => { setMode(!st.play); e.currentTarget.blur(); };
 
 // ---- play mode ----
@@ -55,7 +58,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyM' && !e.repeat) return setMode(!st.play);
   if (!st.play || e.target.closest?.('a,button')) return;
-  if (e.code === 'KeyE' || e.code === 'Enter') { if (st.near) enter(st.near); else if (atBuzzer()) buzz(); }
+  if (e.code === 'KeyE' || e.code === 'Enter') { if (st.act?.wait) knock(); else if (st.near) enter(st.near); else if (atBuzzer()) buzz(); }
   if (MAP[e.code]) { keys[MAP[e.code]] = true; if (!e.repeat) taps[MAP[e.code]] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
@@ -69,7 +72,9 @@ for (const b of document.querySelectorAll('#pad button')) {
 let auto = null;                                // what to do once he gets there
 function go(goal) {
   auto = null;
-  if (st.act) { if (st.act.out) st.next = goal; else if (goal?.door === st.act.d) leave(hrefOf(goal.door)); return; }   // walking out: do it after. walking in: hurry up
+  const a = st.act;
+  if (a?.wait) { if (goal?.door === a.d) return knock(); comeOut(); }
+  if (st.act) { if (st.act.out) st.next = goal; else if (goal?.door === a.d) arrive(a); return; }   // walking out: do it after. walking in: hurry up
   route = goal && plan(s, goal, L); tick = 0;
   st.goal = route && goal; if (!route) shrug = 1;
 }
@@ -81,7 +86,7 @@ canvas.onpointermove = e => { const p = toWorld(e); st.hover = doorAt(p) || slab
 canvas.onpointerdown = e => {
   if (e.button) return;
   const p = toWorld(e), d = doorAt(p);
-  if (st.play) { if (d && d === st.near) enter(d); return; }
+  if (st.play) { if (st.act?.wait) knock(); else if (d && d === st.near) enter(d); return; }
   const r = slabAt(p), c = climbAt(p);
   go(d ? { x: d.x, y: d.y, door: d } : r ? { ...goalAt(L, r.x + r.w / 2, r.y + r.h + 40), slab: r } : c ? { x: c.x, y: c.y, climb: c } : goalAt(L, p.x, p.y));
 };
@@ -95,13 +100,25 @@ for (const a of document.querySelectorAll('nav a')) a.onclick = e => {
 const hrefOf = d => d.href || d.id + '/';
 function leave(href) {
   if (st.gone) return;
-  location.href = href;
-  if (!href.startsWith('mailto:')) st.gone = true;
-  else if (!still) { s.x = st.act.d.x; st.act = { d: st.act.d, t: -.6, out: true, k: 1, inside: true }; }    // that doesn't go anywhere, so back out he comes
+  location.href = href; st.gone = true;
 }
+// Doors to other websites open in a new tab, and he stays in there till you fetch him
+const outside = d => /^(https?|mailto):/.test(hrefOf(d));
+function openTab(d) {                           // false if the browser blocked it
+  const href = hrefOf(d); if (href.startsWith('mailto:')) { location.href = href; return true; }
+  const w = open(href, '_blank'); if (w) w.opener = null; return !!w;
+}
+function arrive(a) {
+  if (a.wait) return;
+  if (outside(a.d)) { a.t = 2; a.wait = true; a.blocked = !openTab(a.d); } else leave(hrefOf(a.d));
+}
+function comeOut() { const d = st.act.d; s.x = d.x; st.act = { d, t: 0, k: 1, out: true, inside: true }; }
+function knock() { if (st.act.blocked) st.act.blocked = !openTab(st.act.d); else comeOut(); }
 function enter(d) {
-  if (st.act) { if (!st.act.out && st.act.d === d) leave(hrefOf(d)); return; }
-  route = st.goal = null; sessionStorage[FROM] = d.id;
+  if (st.act) { if (!st.act.out && st.act.d === d) arrive(st.act); return; }
+  route = st.goal = null;
+  if (still && outside(d)) return openTab(d);
+  sessionStorage[FROM] = d.id;
   if (still) return leave(hrefOf(d));
   st.act = { d, t: 0, k: 0, x0: s.x, inside: false };
 }
@@ -109,10 +126,10 @@ function enter(d) {
 const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 function updateDoors() {
   const a = st.act;
-  if (a) {
+  if (a && !a.wait) {
     a.t += DT;
     if (a.out) { a.k = 1 - ease((a.t - .12) / .6); a.inside = a.k > .6; if (a.t > .75) { st.act = null; if (st.next && !st.play) go(st.next); st.next = null; } }
-    else { a.inside = a.t > WALK.turn; if (a.t > 2) leave(hrefOf(a.d)); }
+    else { a.inside = a.t > WALK.turn; if (a.t > (outside(a.d) ? 1.75 : 2)) arrive(a); }
   }
   for (const d of L.doors) {
     const to = a?.d === d ? (a.out ? +(a.t > 0) : a.t > .62 && a.t < 1.62 ? 1 : 0) : st.near === d || st.hover === d ? .14 : 0;
@@ -138,21 +155,22 @@ function updateBuzzer() {
 // The bar goes where he takes it, then drops back to the bottom rung
 function updateBar() {
   if (!L.ladder) return;
-  const rest = L.ladder.rungs[0], held = s.hold > 1;
+  const rest = L.ladder.rungs[0], held = s.hold === 2 || s.hold === 3;
   if (held) { st.bar = s.bar; barV = 0; st.barTilt = s.to > s.rung && s.t > .46 ? Math.sin((s.t - .46) * 11) * 7 * (1 - s.t) * 2 : st.barTilt * .9; }
   else { barV += 1600 * DT; st.bar += barV * DT; if (st.bar > rest) { st.bar = rest; barV *= -.3; if (Math.abs(barV) < 40) barV = 0; } st.barTilt *= .9; }
 }
 function updateTip() {
-  const k = L.climbs?.[s.on], b = L.ladder; st.tip = null; if (!st.play) return;
-  const say = (t, x, y) => { st.tip = [t, x, y]; };
+  const k = L.climbs?.[s.on], b = L.ladder, a = st.act, say = (t, x, y, big) => { st.tip = [t, x, y]; st.shout = big; }; st.tip = null;
+  if (a?.wait) { const go = touch ? 'tap the door' : st.play ? 'press E' : 'click the door'; return say(a.blocked ? go + ' to open ' + a.d.id : go + ' to come out', a.d.x, a.d.y - 166); }
+  if (!st.play) return;
   if (s.hold === 2 && s.to === s.rung) { if (s.rung === b.rungs.length - 1) say('left or right to fly off', b.x, st.bar + 142); else if (!s.rung) say('jump to climb, down to drop', b.x, st.bar + 142); }
-  else if (s.hold === 4 && k.kind === 'ladder' && s.y <= k.top) say('jump!', s.x, s.y - 116);
-  else if (s.hold === 4 && k.kind === 'rock' && s.to === s.at && k.holds[s.at].dyno) say('jump for it!', s.x + 10, s.y + 26);
-  else if (s.ground) for (const q of L.climbs || []) if (Math.abs(s.x - (q.x ?? q.holds[0].x - 14)) < 34 && Math.abs(s.y - (q.y ?? L.ground[0][1])) < 4) say('up to climb', s.x, s.y - 116);
+  else if (s.hold === 4 && k.kind === 'ladder' && s.y <= k.top && s.t > .25) say('jump!', s.x, s.y - 116);
+  else if (s.hold === 4 && swinging(s, k)) { const t = cue(s); if (t) say(t, k.moves.at(-1).hands[0][0] - 30, 450, t === 'jump!'); }
+  else if (s.ground) for (const q of L.climbs || []) if (Math.abs(s.x - q.x) < 34 && Math.abs(s.y - q.y) < 4) say('up to climb', s.x + 76, s.y - 84);
 }
 // Down the pole, up the rope, through the table
 function updateClimbs() {
-  st.roped = s.hold === 4 && me.on.kind === 'rope';
+  st.on = s.hold === 4 && !(s.y <= me.on.top) ? me.on : null;
   if (s.hold === 5 && L.pole.href && s.y > 1000) { sessionStorage[FROM] = 'pole'; leave(L.pole.href); }
   if (s.event === 'out') { const [k, v] = me.on.from; sessionStorage[k] = v; leave(me.on.href); }
   if (s.event === 'crash' && !st.table) { st.table = DT; splinters(s.x, s.y); st.shake = .35; }
@@ -179,6 +197,7 @@ const JUMP = Array.from({ length: 45 }, (_, i) => i < 12 ? IDLE : { ...IDLE, j: 
 
 function update() {
   let input = st.play ? { ...keys, ...taps } : IDLE;
+  if (st.act?.wait && Object.keys(taps).length) comeOut();
   taps = {};
   if (auto) input = auto();
   if (route) {
@@ -187,7 +206,7 @@ function update() {
   }
   if (!st.act) step(s, input, L);
   else {
-    const { d, t, out, x0 } = st.act; s.event = ''; s.vx = 0;
+    const { d, t, out, x0 } = st.act; s.event = ''; s.vx = 0; s.brake = s.skid = s.slide = false;
     if (!out) { s.x = d.x + (x0 - d.x) * (1 - ease(t / .3)) + WALK.x(t); s.face = t < WALK.turn ? 1 : -1; }
   }
   const [kx, ky] = st.act ? onDoor(st.act.d, ...KNOB) : [];
@@ -205,7 +224,7 @@ function frame(now) {
   while (acc >= DT) { px = s.x; py = s.y; update(); acc -= DT; }
   const a = acc / DT, x = px + (s.x - px) * a, y = py + (s.y - py) * a;
   shrug = Math.max(0, shrug - dt); 
-  fade = (st.act && !st.act.out && st.act.t > 1.72) || st.gone || (s.hold === 5 && L.pole.href && s.y > 820) || (st.roped && s.y < me.on.top + 90) ? Math.min(1, fade + dt * 5) : Math.max(0, fade - dt * 5);
+  fade = (st.act && !st.act.out && st.act.t > 1.72 && !outside(st.act.d)) || st.gone || (s.hold === 5 && L.pole.href && s.y > 820) || (s.hold === 4 && me.on.kind === 'rope' && s.y < me.on.top + 40) ? Math.min(1, fade + dt * 5) : Math.max(0, fade - dt * 5);
 
   const w = innerWidth / scale, h = innerHeight / scale, q = 1 - Math.exp(-dt * 5);
   cam.x += (x + s.vx * .28 - cam.x) * q; cam.y += (Math.min(y, 760) - 90 - cam.y) * q;
@@ -214,7 +233,7 @@ function frame(now) {
   if (st.shake > 0) { st.shake -= dt; view.y += Math.sin(st.shake * 90) * st.shake * 26; }
   if (L.right) view.x = w > L.right - L.left ? (L.left + L.right - w) / 2 : Math.min(view.x, L.right - w);
   const k = scale * canvas.r; c.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
-  drawWorld(c, view, st, () => {
+  drawWorld(c, view, st, () => me.fists(c), () => {
     drawFx(c);
     const a = st.act; if (!a) return me.draw(c, x, y);
     if (!a.out && a.t > WALK.gone) return;

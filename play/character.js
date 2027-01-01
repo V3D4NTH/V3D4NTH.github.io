@@ -1,6 +1,7 @@
 // Lil me. A little skeleton posed in code, wearing drawings from art/.
 // Swap any file in art/ for your own drawing (png is fine, just change the name here).
-import { tilt, track, swingAt, HANG } from './physics.js';
+import { tilt, track, swingAt, heave, HANG, HEAVE } from './physics.js';
+import { rockPose, leaping } from './rock.js';
 import { TOPS, BOTTOMS } from './wardrobe.js';
 const ART = { head: 'art/head.svg', turtle: 'art/turtle.svg' };
 for (const t of TOPS) ART[t.print] = 'art/' + t.print;
@@ -59,16 +60,15 @@ const SLAM = [
 
 // One-handed leap for the lip. 0 to 1
 const DYNO = [
-  [0, pose(56, 0, 4, -8, -4, -4, PI, 0, PI, 0)],
-  [.28, pose(58, -.25, -20, -16, -27, -10, PI, 0, PI, 0)],        // swings back
-  [.48, pose(50, .3, 24, -36, 16, -26, 2.6, .5, 2.6, .5)],        // whips through
-  [.66, pose(52, -.1, -10, -8, -22, -14, 2.9, .1, -1.3, .3)],     // all stretched out
+  [0, pose(50, .35, -10, -5, -18, -7, PI, 0, PI, 0)],
+  [.25, pose(50, .1, 16, -30, 2, -20, 2.7, .2, 2.4, .3)],         // knees drive up
+  [.58, pose(54, -.2, -8, -4, -26, -10, 3.0, .05, -1.4, .2)],     // all stretched out
   [1, pose(57, 0, 8, -10, -6, -3, PI, 0, -.9, .4)],
 ];
-const SWANTON = [
+const SWANTON = [                                                // chest to us: arms straight out, legs out to the sides
   [0, pose(49, -.1, -6, 0, 8, 0, 2.5, .1, -2.5, .1, -.4)],
-  [.18, pose(50, -.28, -9, -3, -14, -7, 1.75, .05, -1.75, .05, -.5)],     // arms out, chest up
-  [.62, pose(50, -.2, -8, -3, -13, -6, 1.7, .05, -1.7, .05, -.3)],
+  [.2, pose(40, 0, -48, -20, 48, -20, PI / 2, 0, -PI / 2, 0, -.5)],       // starfish
+  [.66, pose(40, 0, -48, -20, 48, -20, PI / 2, 0, -PI / 2, 0, -.3)],
   [.8, pose(46, .5, 14, -14, 8, -10, 1.3, .5, -.9, .4, 1.2)],             // tucks his head
   [1, pose(49, .1, 6, -4, 0, -2, 1.7, .1, -1.6, .1, .8)],
 ];
@@ -111,7 +111,8 @@ export class LilMe {
       return this.onFace(s) ? pose(12, 1.5, -46, -2 - 3 * w, -41, -2 + 3 * w, 2.9 + .12 * w, .1, 2.75 - .12 * w, .1, .1)       // palms squeaking
         : pose(13, -1.42 + .12 * u, 40, -6 - 4 * w, 33, -6 + 4 * w, 1.0, .4, .5, .4, .5);                                       // arms folded, oh well
     }
-    if (s.fall === 3) return act(s.t / s.air, SWANTON);
+    if (s.fall === 3) { this.star = track(s.t / s.air, [[.05, 0], [.18, 1], [.66, 1], [.78, 0]]); return act(s.t / s.air, SWANTON); }
+    if (s.fall === 5) { const u = track(s.t, [[0, 0], [.5, 1]]), w = t * 17; return pose(44 - 24 * u, -.3 - 1.1 * u, 22 + 12 * u + 8 * sin(w), -12 - 14 * u, 6 + 20 * u - 8 * sin(w), -6 - 12 * u, 2 + .9 * sin(w), .3, -1.4 + .9 * cos(w), .3, .3); }   // windmilling
     if (s.fall === 4) return ON_BACK[0][1];
     if (s.hold === 5) return pose(50, .05, 11, -13, 8, -5, 2.6, .3, 2.4, .4, .3);
     if (s.hold === 4) return this.climbing(s);
@@ -164,15 +165,18 @@ export class LilMe {
   climbing(s) {
     const c = this.on, t = this.t;
     if (c.kind === 'rock') {
-      const h = c.holds[s.at], k = s.to === s.at ? 0 : sin(PI * min(1, s.t)), m = s.at % 2 ? 1 : -1;
-      if (h.dyno && s.to > s.at) return act(s.t, DYNO);
-      if (h.roof) return pose(56, 0, 6 + 5 * sin(t * 3) + 10 * k, -9 - 10 * k, -3 + 6 * sin(t * 3 - .5), -4, PI, 0, PI, 0);
-      return pose(46 - 4 * k, .1, 13, -14 - 7 * m - 10 * k, 11, -14 + 7 * m, 2.6, .4, 2.6, .4, .2);
+      if (leaping(s, c)) return act(s.t, DYNO);
+      const { lean, feet: [a, b], toes } = rockPose(s, c); this.toes = toes;
+      return pose(50, lean, a[0] - s.x, a[1] - s.y + 5, b[0] - s.x, b[1] - s.y + 5, 2.6, .4, s.slip ? -1.2 + .7 * sin(t * 15) : 2.6, .4, lean < -.4 ? .1 : .5);
     }
-    if (c.kind === 'rope') { const w = sin((c.y - s.y) / 58 * PI * 2); return pose(50 - 5 * w, .06 + .05 * w, 13 + 3 * w, -22 - 9 * w, 8 + 3 * w, -17 - 9 * w, 2.7, .3, 2.7, .3, .2); }
+    if (c.kind === 'rope') {                            // hang, knees up, clamp the rope with his feet, stand up on it, reach
+      const up = heave(s.t), tuck = track(s.t, [[0, 0], [.32, 1]]) - up, reach = track(s.t, [[.74, 0], [1, 1]]);
+      return pose(52 + 3 * tuck, .02 - .14 * tuck, 7 + 7 * tuck, 1 - HEAVE * tuck, 3 + 7 * tuck, -4 - HEAVE * tuck, 2.7, .3, 2.7, .3, .2 - .5 * reach);
+    }
     if (s.y <= c.top) return pose(48 + sin(t * 5) * .8, -.08, -10, 0, 10, 0, 2.5 + .12 * sin(t * 9), .1, -2.5 + .12 * sin(t * 9), .1, -.6);   // soaking it in
     const p = (c.y - s.y) / 24, st = u => Math.floor(u) + track(u % 1, [[.45, 0], [1, 1]]);
-    return pose(46, .12, 9, clamp(-(2 * st(p / 2) - p) * 24, -26, 4), 5, clamp(-(2 * st((p - 1) / 2) + 1 - p) * 24, -26, 4), 2.4, .4, 2.4, .4, .3);
+    const f1 = -(2 * st(p / 2) + 1 - p) * 24, f2 = -(2 * st((p - 1) / 2) + 2 - p) * 24;      // each foot stays on its rung till it's time to step up
+    return pose(47, .05, 5, clamp(f1, -34, 0), -3, clamp(f2, -34, 0), ...(this.hands ? [2.4, .4, 2.4, .4] : [1.2, .3, -1.1, .3]), .3);
   }
   // In no hurry whatsoever: leaning back, hands in his pockets, shoulders rolling
   stroll() {
@@ -200,6 +204,7 @@ export class LilMe {
       case 'catch': this.swayV = -s.swing * .011; this.sagV = 90; break;
       case 'grab': this.sagV = s.one ? 150 : 110; if (s.one) { this.sway = .25; this.swayV = 5; } break;
       case 'crash': this.p = null; this.rot = 0; this.squashV = -8; break;
+      case 'slap': this.sagV = 130; break;
       case 'clank': this.sagV = 95; this.swayV += s.face * .9; break;
     }
     if (this.air && s.ground && !s.fall && (this.fly > 0 || this.threw)) this.stick = .4;               // sticks the landing
@@ -208,7 +213,7 @@ export class LilMe {
     this.sagV += (-420 * this.sag - 20 * this.sagV) * dt; this.sag += this.sagV * dt; if (!s.hold) this.sag = this.sagV = 0;
 
     const oneHand = s.hold === 1 && s.one && s.t <= 0;
-    this.pivot = oneHand ? 95 : s.fall === 3 ? 50 : s.hold > 3 || s.fall === 4 ? 0 : s.hold > 1 ? HANG + (s.bar + HANG - s.y) * -1 : s.ground || s.ride ? 0 : this.flip || this.fly || this.pivot > 60 ? 50 : this.pivot;
+    this.pivot = oneHand ? 113 : s.fall === 3 ? 50 : s.hold > 3 || s.fall > 3 ? 0 : s.hold > 1 ? HANG + (s.bar + HANG - s.y) * -1 : s.ground || s.ride ? 0 : this.flip || this.fly || this.pivot > 60 ? 50 : this.pivot;
     if (this.flip && (s.ground || s.ride || s.hold || (this.flip.t += dt / this.flip.len) >= 1)) { this.flip = null; this.rot %= 2 * PI; if (abs(this.rot) > PI) this.rot -= sign(this.rot) * 2 * PI; }
     if (this.flip) { const q = this.flip.t; this.rot = this.flip.from + (this.flip.to - this.flip.from) * (q * .5 + q * q * (3 - 2 * q) * .5); }
     else if (s.fall === 3) this.rot = s.face * track(s.t / s.air, [[0, 0], [.3, 1.15], [.62, 1.75], [1, 1.5 * PI]]);
@@ -221,8 +226,8 @@ export class LilMe {
     const b = this.bag, sw = s.hold === 3 ? this.p?.f1x * .3 || 0 : 0, tx = clamp(-v * sign(s.vx || 1) * this.face * .013 + sw, -9, 9), ty = clamp(-(s.ride ? 0 : s.vy) * .012, -9, 7);
     b.vx += ((tx - b.x) * 260 - b.vx * 13) * dt; b.x += b.vx * dt;
     b.vy += ((ty - b.y) * 260 - b.vy * 13) * dt; b.y += b.vy * dt;
-    const to = this.pose(s), q = 1 - Math.exp(-dt * (s.fall || s.door?.out ? 13 : s.door ? 32 : s.hold || this.fly || this.slam ? 26 : this.stick ? 20 : 45));
-    if (!this.p) this.p = to; else for (const k in to) this.p[k] += (to[k] - this.p[k]) * q;
+    this.toes = null; this.star = 0; const to = this.pose(s), q = 1 - Math.exp(-dt * (this.toes ? 60 : s.fall || s.door?.out ? 13 : s.door ? 32 : s.hold || this.fly || this.slam ? 26 : this.stick ? 20 : 45));
+    if (!this.p) this.p = { ...to }; else for (const k in to) this.p[k] += (to[k] - this.p[k]) * q;
     this.slope = s.ground ? s.slope * this.face : 0;
     // what his hands are holding, seen from his feet
     this.grip = s.door?.knob ? [s.door.knob, s.door.t > .64 ? s.door.knob : null]
@@ -240,11 +245,16 @@ export class LilMe {
     const f1 = foot(p.f1x, p.f1y), f2 = foot(p.f2x, p.f2y), g = this.grip;
     // The pants aren't symmetrical: turtle on his left leg, red trim on his right. Whichever faces you is in front.
     this.upper(c, hy, p, () => this.arm(c, 8, p.a1, p.e1, this.reach(p, g?.[0], 8)));
-    this.shoe(c, f2, p.f2x, p.f2y); this.leg(c, 3, hy, f2, right);
+    const st = this.star, flat = st ? -1.15 * st : undefined;
+    this.shoe(c, f2, p.f2x, p.f2y, this.toes?.[1] ?? flat); this.leg(c, 3, hy, f2, right);
     this.gusset(c, hy, f1, f2);
-    this.shoe(c, f1, p.f1x, p.f1y); this.leg(c, -3, hy, f1, !right);
+    this.shoe(c, f1, p.f1x, p.f1y, this.toes?.[0] ?? flat, st > .3); this.leg(c, -3, hy, f1, !right);
     this.upper(c, hy, p, () => { this.shirt(c); this.head(c); this.arm(c, -10, p.a2, p.e2, this.reach(p, g?.[1], -10)); });
     c.restore();
+  }
+  // Fingers round whatever he's climbing, drawn over the top of it
+  fists(c) {
+    for (const h of this.hands || []) if (h) { c.beginPath(); c.ellipse(h[0], h[1], 4.6, 3.6, 0, 0, 7); c.fillStyle = PAPER; c.fill(); c.lineWidth = 1.8; c.strokeStyle = INK; c.stroke(); }
   }
   upper(c, hy, p, f) { c.save(); c.translate(0, hy); c.rotate(p.lean); f(); c.restore(); }
   // Where a gripped point is, from the shoulder. null if it's out of reach.
@@ -291,9 +301,9 @@ export class LilMe {
       if (this.top.stripe) l(3, this.top.stripe, [x, y + 1], [ex, ey]);
       if (this.top.cuff) { c.lineCap = 'butt'; l(7, this.top.cuff, [ex, ey], [ex + sin(a) * 2.6, ey + cos(a) * 2.6]); c.lineCap = 'round'; } }
   }
-  shoe(c, f, fx, fy) {                                  // toe points down behind him, up in front
+  shoe(c, f, fx, fy, turn, other) {                                  // toe points down behind him, up in front
     const up = clamp(-fy / 26, 0, 1);
-    c.save(); c.translate(f.x, f.y); c.rotate(up * (fx < 8 ? 1.05 : -.35)); c.translate(-f.x, -f.y);
+    c.save(); c.translate(f.x, f.y); if (other) c.scale(-1, 1); c.rotate(turn ?? up * (fx < 8 ? 1.05 : -.35)); c.translate(-f.x, -f.y);
     c.beginPath(); c.moveTo(f.x - 5, f.y - 3); c.lineTo(f.x - 6, f.y + 5); c.lineTo(f.x + 12, f.y + 5);
     c.quadraticCurveTo(f.x + 12, f.y - 1, f.x + 4, f.y - 3); c.closePath();
     c.fillStyle = PAPER; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); c.restore();
@@ -323,8 +333,10 @@ export class LilMe {
     cloth.moveTo(hx + n1[0] * 10, hy - 2 + n1[1] * 10); cloth.quadraticCurveTo(k.x + n[0] * W, k.y + n[1] * W, a.x + e[0] * HEM, a.y + e[1] * HEM);
     cloth.lineTo(a.x - e[0] * HEM + sw, a.y - e[1] * HEM); cloth.quadraticCurveTo(k.x - n[0] * W * 1.2 + sw, k.y - n[1] * W * 1.2, hx - n1[0] * 10, hy - 2 - n1[1] * 10); cloth.closePath();
     c.fillStyle = o.color; c.fill(cloth); c.save(); c.clip(cloth);
-    if (o.jeans) {                                      // worn knees
-      c.fillStyle = '#7ea4cf'; c.beginPath(); c.ellipse(k.x + n[0] * 3, k.y + n[1] * 3, 5, 9, 0, 0, 7); c.fill();
+    if (o.jeans) {                                      // pockets: a curved one in front, a patch on the back
+      c.save(); c.translate(hx, hy); c.rotate(Math.atan2(-(k.x - hx), k.y - hy)); c.strokeStyle = INK; c.lineWidth = 1.2;
+      c.beginPath(); c.moveTo(1, 2); c.quadraticCurveTo(3, 12, 13, 12); c.stroke();
+      c.fillStyle = '#426da2'; c.beginPath(); c.moveTo(-11, 4); c.lineTo(-2, 4); c.lineTo(-2, 13); c.lineTo(-6.5, 16); c.lineTo(-11, 13); c.closePath(); c.fill(); c.stroke(); c.restore();
     }
     if (o.cargo) {                                      // big flappy side pocket
       c.translate(hx + (k.x - hx) * .72, hy + (k.y - hy) * .72); c.rotate(Math.atan2(-(k.x - hx), k.y - hy));

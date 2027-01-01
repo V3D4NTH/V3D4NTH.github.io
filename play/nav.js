@@ -1,4 +1,5 @@
 // Mouse mode. A* over the real physics: try inputs, keep the fastest that gets there.
+import { swinging, pump } from './rock.js';
 import { step, surface, DT } from './physics.js';
 
 const MOVES = [];
@@ -41,6 +42,10 @@ function search(from, goal, L, { limit = 30000, HOLD = 10, cell = 28, cvx = 220,
     if (seen.has(k)) { n--; continue; }
     seen.add(k);
     if (node.end) return unwind(node);
+    if (node.s.hold === 4 && swinging(node.s, L.climbs[node.s.on])) {        // no point trying things here, there's a knack to it
+      const s = { ...node.s }, moves = []; while (swinging(s, L.climbs[s.on]) && moves.length < 1500) { const m = pump(s); moves.push(m); step(s, m, L); }
+      const g = node.g + moves.length * DT; open.push({ s, g, f: g + h(s), moves, prev: node }); continue;
+    }
     for (const move of MOVES) {
       const s = { ...node.s }; let t = 0, end = false, touched = false; const was = on(node.s), was4 = only(node.s);
       while (!end && (t < HOLD || (t < HOLD * 3 && t % HOLD === 0 && key(s) === k) || t % HOLD)) {     // keep at it until something's changed
@@ -67,6 +72,6 @@ export function plan(from, goal, L) {
 }
 function unwind(n) {
   const out = [];
-  for (; n.prev; n = n.prev) for (let i = 0; i < n.t; i++) out.push(n.move);
+  for (; n.prev; n = n.prev) if (n.moves) out.push(...[...n.moves].reverse()); else for (let i = 0; i < n.t; i++) out.push(n.move);
   return out.reverse();
 }

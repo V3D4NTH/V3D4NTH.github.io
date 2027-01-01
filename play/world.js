@@ -19,9 +19,21 @@ function sketch(path, pts, amp = 2.2) {                // a wobbly hand-drawn li
 }
 const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]];
 
+// A long drawing cut into strips, so only the bit on screen gets drawn
+const STRIP = 300;
+class Strips {
+  all = new Map(); at = null; was = null;
+  moveTo(x, y) { this.at = [x, y]; this.was = null; }
+  lineTo(x, y) {
+    const n = Math.floor((this.at[0] + x) / 2 / STRIP); let p = this.all.get(n); if (!p) this.all.set(n, p = new Path2D());
+    if (n !== this.was) p.moveTo(...this.at); p.lineTo(x, y); this.at = [x, y]; this.was = n;
+  }
+  stroke(c, view) { for (let n = Math.floor(view.x / STRIP) - 1; n <= (view.x + view.w) / STRIP + 1; n++) { const p = this.all.get(n); if (p) c.stroke(p); } }
+}
+
 export function makeWorld(L) {
   const frames = [0, 1, 2].map(n => {                  // three takes of every line, so it "boils"
-    seed = 99 + n * 7; const ink = new Path2D(), thin = new Path2D();
+    seed = 99 + n * 7; const ink = new Strips(), thin = new Strips(), steps = new Path2D();
     sketch(ink, L.ground); const [ex, ey] = L.ground.at(-1); sketch(ink, [[ex, ey], [ex - 14, ey + 260], [ex + 6, ey + 900]]);
     seed = 200 + n * 13;
     for (const k of L.curves) {                         // warped walls
@@ -31,9 +43,9 @@ export function makeWorld(L) {
     }
     for (const r of L.rocks || []) { sketch(ink, r, 2.5); for (let i = 1; i < r.length - 2; i++) { const [x, y] = r[i]; sketch(thin, [[x + 16, y + 6], [x + 34, y - 8 + rnd() * 20], [x + 50, y + 12]], 5); } }
     for (const k of L.climbs || []) if (k.kind === 'ladder') {
-      for (const m of [-1, 1]) { sketch(ink, [[k.x + m * 27, k.y], [k.x + m * 17, k.top]], 1.2); sketch(thin, [[k.x + m * 40, k.y - 8], [k.x + m * 17, k.top]], 1.2); }
-      for (let y = k.y - 24; y > k.top + 6; y -= 24) { const w = 17 + 10 * (y - k.top) / (k.y - k.top); sketch(ink, [[k.x - w, y], [k.x + w, y]], 1); }
-      sketch(ink, box(k.x - 21, k.top, 42, 7), 1);
+      for (const m of [-1, 1]) { sketch(steps, [[k.x + m * 27, k.y], [k.x + m * 17, k.top]], 1.2); sketch(thin, [[k.x + m * 40, k.y - 8], [k.x + m * 17, k.top]], 1.2); }
+      for (let y = k.y - 24; y > k.top + 6; y -= 24) { const w = 17 + 10 * (y - k.top) / (k.y - k.top); sketch(steps, [[k.x - w, y], [k.x + w, y]], 1); }
+      sketch(steps, box(k.x - 21, k.top, 42, 7), 1);
     }
     seed = 5;
     for (const k of L.curves) for (let i = 1; i < 14; i++) { const a = i / 14 * (k.max || Math.PI / 2), sn = Math.sin(a), cs = Math.cos(a); thin.moveTo(k.x + k.dir * (k.r + 7) * sn, k.y - k.r + (k.r + 7) * cs); thin.lineTo(k.x + k.dir * ((k.r + 21) * sn + 5), k.y - k.r + (k.r + 21) * cs); }
@@ -50,10 +62,17 @@ export function makeWorld(L) {
       for (const y of b.rungs) sketch(ink, [[b.x + m * 68, y + 12], [b.x + m * 54, y + 4], [b.x + m * 48, y - 7]], 1);
     }
     const doors = L.doors.map(d => { const q = new Path2D(); sketch(q, box(d.x - DOOR.w / 2, d.y - DOOR.h, DOOR.w, DOOR.h)); return q; });
-    return { ink, thin, doors };
+    const mast = new Path2D(), p = L.pole;
+    if (p?.mast) {                                       // what the pole and the rope hang off
+      const [x, y] = p.mast, t = p.top - 34, e = p.rope + 34;
+      sketch(mast, [[x - 9, y], [x - 9, t], [e, t], [e, t + 18], [x + 9, t + 18], [x + 9, y + 2]], 1.6);
+      sketch(mast, [[x + 9, t + 84], [x + 76, t + 18]], 1.4); sketch(mast, [[x + 9, t + 102], [x + 94, t + 18]], 1.4);
+      for (const q of [p.x, p.rope]) sketch(mast, box(q - 11, t + 18, 22, 9), 1);
+    }
+    return { ink, thin, steps, doors, mast };
   });
 
-  return function draw(c, view, st, drawMe) {
+  return function draw(c, view, st, drawFists, drawMe) {
     const f = frames[st.still ? 0 : Math.floor(st.t * 5) % 3];
     c.lineCap = c.lineJoin = 'round';
     c.fillStyle = PAPER; c.fillRect(view.x, view.y, view.w, view.h);
@@ -73,7 +92,9 @@ export function makeWorld(L) {
       c.lineWidth = 1.5; quad(.2, .1, .8, .44); c.stroke(); quad(.2, .62, .8, .92); c.stroke();
       const [kx, ky] = at(...KNOB); c.fillStyle = INK; c.beginPath(); c.ellipse(kx, ky, Math.max(1.5, 4 * Math.abs(cs)), 4, 0, 0, 7); c.fill();
     };
+    const seen = (x, r) => x + r > view.x && x - r < view.x + view.w;
     L.doors.forEach((d, i) => {
+      if (!seen(d.x, 160)) return;
       const x = d.x - DOOR.w / 2, y = d.y - DOOR.h;
       c.fillStyle = '#c9bda6'; c.fillRect(x + 1, y + 1, DOOR.w - 2, DOOR.h - 2);
       c.strokeStyle = INK; c.lineWidth = 3; c.stroke(f.doors[i]);
@@ -83,23 +104,33 @@ export function makeWorld(L) {
     });
     c.fillStyle = INK; c.strokeStyle = INK; c.textAlign = 'center'; c.lineWidth = 3;
     for (const s of L.signs) { c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(s.x, s.y - 46); c.rect(s.x - 30, s.y - 80, 60, 34); c.stroke(); c.font = 'bold 22px "Times New Roman",serif'; c.fillText(s.text, s.x, s.y - 56); }
-    c.strokeStyle = INK; c.lineWidth = 3.2; c.stroke(f.ink); c.lineWidth = 1.5; c.stroke(f.thin);
+    c.strokeStyle = INK; c.lineWidth = 3.2; f.ink.stroke(c, view); c.lineWidth = 1.5; f.thin.stroke(c, view);
     if (L.pole) for (const [w, col] of [[10, INK], [5, '#c3c8cf']]) pipe(w, col, [L.pole.x, L.pole.top], [L.pole.x, L.pole.href ? 1500 : L.ground[0][1]]);
-    if (L.pole?.href) { c.fillStyle = '#c3c8cf'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(L.pole.x, L.pole.top - 6, 11, 0, 7); c.fill(); c.stroke(); }
+    if (L.pole?.mast) {
+      const { rope: x, top, mast: [mx, my] } = L.pole; strand(x, top - 7, 1500, 5);
+      c.fillStyle = '#c99a63'; c.fillRect(mx - 9, top - 34, 18, my - top + 34); c.fillRect(mx - 9, top - 34, x + 43 - mx, 18);
+      c.strokeStyle = INK; c.lineWidth = 3; c.stroke(f.mast);
+    }
+    function strand(x, top, y, swing) {                 // a rope
+      const sway = Math.sin(st.t * 1.6) * swing, at = v => [x + sway * Math.max(0, (v - top) / (y - top)) ** 2, v], pts = []; for (let v = top; v < y; v += 40) pts.push(at(v)); pts.push(at(y));
+      pipe(9, INK, ...pts); pipe(5, '#c9a56b', ...pts);
+      c.strokeStyle = INK; c.lineWidth = 1.2; c.beginPath(); for (let v = Math.ceil(Math.max(view.y - 10, top) / 11) * 11; v < Math.min(y - 6, view.y + view.h + 10); v += 11) { const [q] = at(v); c.moveTo(q - 3, v); c.lineTo(q + 3, v + 5); } c.stroke();
+    }
+    const climbable = k => {                            // drawn behind him, or in front when he's on it
+      if (k.kind === 'ladder') { c.strokeStyle = INK; c.lineWidth = 3.2; c.stroke(f.steps); }
+      if (k.kind === 'rope') strand(k.x, k.top - 1900, k.y - 14, k === st.on ? 0 : 12);
+    };
     for (const k of L.climbs || []) {
-      if (k.kind === 'rope') {
-        const sway = Math.sin(st.t * 1.6) * (st.roped ? 2 : 7), at = y => [k.x + sway * Math.max(0, (y - k.top) / (k.y - k.top)) ** 2, y], pts = []; for (let y = k.top - 500; y <= k.y - 14; y += 40) pts.push(at(y)); pts.push(at(k.y - 14));
-        pipe(9, INK, ...pts); pipe(5, '#c9a56b', ...pts);
-        c.strokeStyle = INK; c.lineWidth = 1.2; c.beginPath(); for (let y = Math.max(view.y - 10, k.top - 500) | 0; y < k.y - 20; y += 11) { const [x] = at(y - y % 11); c.moveTo(x - 3, y - y % 11); c.lineTo(x + 3, y - y % 11 + 5); } c.stroke();
-      }
-      if (k.kind === 'rock') [...k.holds, { x: k.lip[0] + 6, y: k.lip[1] + 5 }].forEach((h, i) => {
-        c.fillStyle = h.dyno || i === k.holds.length ? '#e02020' : ['#4a90c2', '#f2c14e', '#5f9e6e'][i % 3]; c.strokeStyle = INK; c.lineWidth = 2;
-        c.beginPath(); c.ellipse(h.x + 3 + j(i) * .5, h.y, 11, 7, h.roof ? .5 : -.6, 0, 7); c.fill(); c.stroke();
+      if (!seen(k.x, 260)) continue;
+      if (k !== st.on) climbable(k);
+      if (k.kind === 'rock') [...k.holds, [k.lip[0] + 3, k.lip[1] + 5]].forEach(([x, y], i) => {
+        c.fillStyle = i >= k.holds.length - 1 ? '#e02020' : ['#4a90c2', '#f2c14e', '#5f9e6e'][i % 3]; c.strokeStyle = INK; c.lineWidth = 2;
+        c.beginPath(); c.ellipse(x + 3 + j(i) * .5, y, 10, 6.5, y < 375 ? .5 : -.6, 0, 7); c.fill(); c.stroke();
       });
     }
-    if (L.table) table(c, L.table, st.table);
+    if (L.table && seen(L.table.x, 90)) table(c, L.table, st.table);
 
-    for (const r of L.solids) if (r.slab) {             // the wardrobe
+    for (const r of L.solids) if (r.slab && seen(r.x, 200)) {             // the wardrobe
       const y = r.y - r.up; c.beginPath(); [[r.x, y], [r.x + r.w, y], [r.x + r.w, y + r.h], [r.x, y + r.h]].forEach(([px, py], i) => c.lineTo(px + j(i + r.x), py + j(i + 9))); c.closePath();
       c.fillStyle = '#f2c14e'; c.fill(); c.strokeStyle = INK; c.lineWidth = st.hover === r ? 4.5 : 3.2; c.stroke();
       c.fillStyle = INK; c.textAlign = 'center'; c.font = 'bold 22px "Times New Roman",serif'; c.fillText(r.slab, r.x + r.w / 2, y + 26);
@@ -111,7 +142,8 @@ export function makeWorld(L) {
     }
     if (L.ladder) bar(c, st); if (L.buzzer) buzzer(c, st);
     drawMe();
-    if (st.tip) { c.fillStyle = INK; c.textAlign = 'center'; c.font = 'italic 18px "Times New Roman",serif'; c.fillText(...st.tip); }
+    if (st.on) { climbable(st.on); drawFists(); }      // he's behind it, fingers round it
+    if (st.tip) { c.fillStyle = INK; c.textAlign = 'center'; c.font = st.shout ? 'bold 44px "Times New Roman",serif' : 'italic 18px "Times New Roman",serif'; if (st.shout) c.fillStyle = '#e02020'; c.fillText(...st.tip); }
     if (st.act?.inside) panel(st.act.d);                // he's behind it
   };
   function table(c, { x, y }, hit) {                   // hit: seconds since he went through it, 0 if it's fine

@@ -48,6 +48,6 @@ export default {
   ],
   climbs: [{ id: 'ladder', kind: 'ladder', x: 1050, y: 640, top: 385, dive: 1210, only: true }],     // only: mouse mode keeps off it unless you click it
   table: { x: 1210, y: 640 },
-  pole: { x: 3425, top: 250, href: 'stuff/' },       // off the deep end
+  pole: { x: 3425, top: 250, href: 'stuff/', rope: 3500, mast: [3245, 612] },       // off the deep end. both hang off a mast. rope: the way back up
   void: { y: 1300, href: '/404.html' },      // miss the pole and you're off the edge of the map
 };

@@ -1,3 +1,4 @@
+import { rockPose, swinging, leaping, swing, bigEnough } from './rock.js';
 // Movement. Pure and deterministic: mouse mode plans by running this same step().
 export const DT = 1 / 120, HW = 15, H = 100;
 export const HANG = 112, REACH = 95;         // feet to hands: hanging off a bar / off a ledge
@@ -15,6 +16,7 @@ export const T = {
   flipX: 520, flipY: 760,            // backflip off a warped wall
   hop: 0.5, drop: 0.24,              // salmon ladder: seconds per rung, up / down
   dive: 1300,                        // gravity during a swanton. low, for the drama
+  soak: 0.6,                         // seconds on top of the ladder before he'll jump
   lache: 0.85, lacheX: 330, lacheY: 620,
   ledgeSide: 12, ledgeAbove: 6, ledgeBelow: 18,    // how close his hands have to be to catch an edge
   pullUp: 0.95,                      // seconds to climb over the lip
@@ -25,9 +27,10 @@ export const spawn = (x, y) => ({
   x, y, vx: 0, vy: 0, ground: false, slope: 0, face: 1,
   coyote: 0, buffer: 0, held: false, jumping: false,
   wall: 0, wallT: 0, lock: 0, slide: false, skid: false, event: '', bump: '',
-  fall: 0, falls: 0, air: 0, v0: 0, bar: 0, lx: 0, ly: 0,               // fall: 1 sliding down a wall, 2 on the floor, 3 swanton, 4 through the table
+  fall: 0, falls: 0, air: 0, v0: 0, bar: 0, lx: 0, ly: 0,               // fall: 1 sliding down a wall, 2 on the floor, 3 swanton, 4 through the table, 5 off the rock
   on: 0, at: 0, one: false,                                // climbing L.climbs[on], on hold number `at`. one: hanging by one hand
   h: 0, hold: 0, rung: 0, to: 0, t: 0, dirWas: 0, cool: 0, swing: 0,   // hold: 1 ledge, 2 bar, 3 swinging off the bar, 4 climbing, 5 pole
+  ready: false, go: false, slip: false, reach: 0,          // on the last swing: big enough, about to jump, lost his grip, reaching (0 to 1)
   brake: false, kd: 0, ride: 0, a: 0, v: 0,                // on warped wall number ride-1, at angle a, speed v (+ is up)
 });
 
@@ -80,7 +83,7 @@ function flipOff(s, k) {
   peelOff(s, k); s.jumping = true; s.lock = 0.25; s.event = 'backflip';
 }
 // Velocity that lands him on x,y after rising `over` above the higher end
-function lob(s, x, y, over) {
+export function lob(s, x, y, over) {
   const top = Math.min(s.y, y) - over, t = Math.sqrt(2 * (s.y - top) / T.gravity) + Math.sqrt(2 * (y - top) / T.gravity);
   s.vy = -Math.sqrt(2 * T.gravity * (s.y - top)); s.vx = (x - s.x) / t; return t;
 }
@@ -133,10 +136,10 @@ function catchLedge(s, dir, L) {
 }
 // Hanging off an edge, then: legs back, kip, chest over, knee up, stand
 function ledge(s, i, dir, L) {
-  const k = s.ride ? L.curves[s.ride - 1] : null, d = s.kd;
+  const k = s.ride ? L.curves[s.ride - 1] : null, d = s.kd, low = s.one ? 18 : 0;           // one arm: he hangs lower
   s.vx = s.vy = 0;
   if (s.t <= 0) {
-    s.x += (s.lx - d * HW - s.x) * 0.2; s.y += (s.ly + REACH - s.y) * 0.2;
+    s.x += (s.lx - d * HW - s.x) * 0.2; s.y += (s.ly + REACH + low - s.y) * 0.2;
     if (s.t < 0) s.t = Math.min(0, s.t + DT);
     if (s.buffer > 0 && dir * d < 0) {
       if (k) return flipOff(s, k);
@@ -146,18 +149,19 @@ function ledge(s, i, dir, L) {
     if (s.t < 0 || !(dir * d > 0 || s.buffer > 0)) return;
   }
   s.t += DT / T.pullUp;
-  s.y = s.ly + REACH - track(s.t, [[0, 0], [.16, -7], [.36, 44], [.52, 80], [.66, REACH]]);
+  s.y = s.ly + REACH - track(s.t, [[0, -low], [.16, -7], [.36, 44], [.52, 80], [.66, REACH]]);
   s.x = s.lx + d * track(s.t, [[0, -HW], [.42, -HW], [.8, 26], [1, 30]]);
   if (s.t >= 1) { s.y = s.ly; s.hold = s.ride = 0; s.h = s.t = 0; s.buffer = 0; s.ground = true; s.slope = 0; s.vx = d * 60; }
 }
 // ---- ladders, ropes, rocks and poles ----
+export const HEAVE = 34;                     // how far up the rope each go gets him
+export const heave = t => smooth((t - 0.32) / 0.42);   // t: 0 to 1 through one go. knees up, then stand up, then reach
 const stair = u => Math.floor(u) + smooth((u % 1 - 0.55) / 0.45);      // stays put, then moves up one
-const hangFrom = h => h.roof ? [h.x, h.y + 100] : [h.x - 14, h.y + 88];
 function grabClimb(s, L) {
   if (!(s.buffer > 0 || !s.ground) || Math.abs(s.vx) > 300) return false;
   for (let n = 0; n < L.climbs.length; n++) {
     const c = L.climbs[n];
-    if (c.kind === 'rock') { const [x, y] = hangFrom(c.holds[0]); if (Math.abs(s.x - x) > 34 || s.y - y < -10 || s.y - y > 50) continue; }
+    if (c.kind === 'rock') { if (Math.abs(s.x - c.x) > 34 || Math.abs(s.y - c.y) > 40) continue; }
     else if (Math.abs(s.x - c.x) > 28 || s.y > c.y + 4 || s.y < c.top + 20) continue;
     s.hold = 4; s.on = n; s.at = s.to = 0; s.t = 0; s.vx = s.vy = 0; s.buffer = 0; s.ground = s.jumping = s.slide = s.skid = s.brake = false; s.slope = s.wall = s.wallT = 0; s.face = 1;
     return true;
@@ -166,16 +170,18 @@ function grabClimb(s, L) {
 }
 function letGo(s, vx, vy) { s.hold = 0; s.t = 0; s.cool = 0.4; s.vx = vx; s.vy = vy; s.jumping = false; }
 function climb(s, i, dir, L) {
-  const c = L.climbs[s.on]; if (c.kind === 'rock') return rock(s, i, c);
-  s.t += DT; s.x += (c.x - s.x) * 0.15;
+  const c = L.climbs[s.on]; if (c.kind === 'rock') return rock(s, i, dir, c);
+  const rope = c.kind === 'rope'; s.x += (c.x - (rope ? 11 * s.face : 0) - s.x) * 0.15;
   if (s.y <= c.top) {
-    if (c.kind === 'rope') { s.event = 'out'; return; }
-    if (s.buffer > 0) return swanton(s, c);
-  }
+    if (rope) { s.event = 'out'; return; }
+    s.t += DT; if (s.t > T.soak && s.buffer > 0) return swanton(s, c);       // not till he's had his moment
+  } else if (!rope) s.t = 0;
   if (dir && !s.dirWas) { s.face = dir; return letGo(s, dir * 220, -200); }
-  const up = c.kind === 'rope' ? 260 * (1 - Math.cos(s.t * 4 * Math.PI)) : 230;      // a rope goes in heaves
-  s.y = Math.max(c.top, s.y + (i.j ? -up : i.d ? 380 : 0) * DT);
-  if (s.y >= c.y) { letGo(s, 0, 0); s.y = c.y; s.ground = true; }
+  let dy = i.d ? 380 * DT : i.j ? -170 * DT : 0; const on = i.j || s.t > 0 || s.y < c.top + 130;      // rope: a tap is one whole pull, and the last few he does himself
+  if (rope && i.d) s.t = 0;
+  else if (rope && on) { const was = heave(s.t); s.t += DT / 0.36; dy = -HEAVE * (heave(s.t) - was); if (s.t >= 1) s.t -= 1; }
+  s.y = Math.max(c.top, s.y + dy);
+  if (i.d && s.y >= c.y) { letGo(s, 0, 0); s.y = c.y; s.ground = true; }
 }
 // Off the top of the ladder, arms out, onto his back
 function swanton(s, c) {
@@ -187,27 +193,28 @@ function diving(s, L) {
   s.vy += (s.fall === 3 ? T.dive : T.gravity) * DT; s.y += s.vy * DT;
   if (s.y < c.y) return;
   if (s.fall === 3) { s.fall = 4; s.y = c.y - 38; s.vy = 100; s.vx *= 0.2; s.event = 'crash'; }       // back hits the table
-  else { s.fall = 2; s.t = -0.9; s.y = c.y; s.vy = 0; s.ground = true; s.slope = 0; }
+  else { if (s.fall === 5) { s.event = 'flop'; s.vx *= 0.5; } s.t = s.fall === 5 ? 0 : -0.9; s.fall = 2; s.y = c.y; s.vy = 0; s.ground = true; s.slope = 0; }
 }
-// Hold to hold, then one big throw for the lip
-function rock(s, i, c) {
-  const h = c.holds[s.at], [x, y] = hangFrom(h);
-  if (s.to === s.at) {
-    s.x += (x - s.x) * 0.2; s.y += (y - s.y) * 0.2; s.face = h.roof ? -1 : 1;
-    if (h.dyno ? s.buffer > 0 : i.j) { s.to = s.at + 1; s.t = s.buffer = 0; if (h.dyno) s.event = 'dyno'; }
-    else if (i.d) { if (s.at) { s.to = s.at - 1; s.t = 0; } else letGo(s, 0, 0); }
-    return;
-  }
-  const leap = h.dyno && s.to > s.at; s.t += DT / (leap ? 0.95 : 0.4);
-  const [x1, y1] = leap ? [c.lip[0] - HW, c.lip[1] + REACH] : hangFrom(c.holds[s.to]);
-  if (leap) {
-    s.x = x + (x1 - x) * track(s.t, [[0, 0], [.3, -.2], [.5, .08], [.85, 1], [1, 1]]);
-    s.y = y + track(s.t, [[0, 0], [.3, 7], [.48, -8], [.78, y1 - y - 20], [1, y1 - y]]);
-    if (s.t > 0.55) s.face = 1;                           // turns round in mid-air
-  } else { const k = smooth(s.t); s.x = x + (x1 - x) * k; s.y = y + (y1 - y) * k; }
-  if (s.t < 1) return;
-  if (!leap) { s.at = s.to; s.t = 0; return; }
-  s.hold = 1; s.one = true; s.t = -0.7; s.kd = s.face = 1; [s.lx, s.ly] = c.lip; s.buffer = 0; s.event = 'grab';
+// Move by move, then a swing, then one big throw for the lip
+function rock(s, i, dir, c) {
+  const end = c.moves.length - 1; s.face = 1;
+  if (leaping(s, c)) {
+    s.t += DT / 0.66;
+    if (s.t >= 1) { s.hold = 1; s.one = true; s.t = -0.7; s.a = s.v = 0; s.kd = 1; [s.lx, s.ly] = c.lip; s.x = s.lx - HW; s.y = s.ly + REACH + 18; s.buffer = 0; s.event = 'grab'; return; }
+  } else if (swinging(s, c)) {
+    swing(s, s.slip || s.reach ? 0 : dir, DT);
+    if (s.reach) { const was = s.reach; s.reach += DT / 0.8; s.v -= s.v * 1.2 * DT; if (was < 0.62 && s.reach >= 0.62) s.event = 'slap'; if (s.reach >= 1) s.reach = 0; }
+    else if (s.buffer > 0 && !s.go && !s.slip) { if (s.ready) s.go = true; else if (bigEnough(s)) s.slip = true; else s.reach = DT; s.buffer = 0; }
+    if (s.go && s.a < -0.3) { s.to = end + 1; s.t = s.buffer = 0; s.go = false; s.event = 'dyno'; }
+    else if (s.slip && s.v < 0 && s.a < -0.4) {                    // got it wrong: swings out and off he comes
+      s.hold = 0; s.fall = 5; s.falls |= 1; s.t = s.buffer = 0; s.slip = false; s.vx = 52 * s.v * Math.cos(s.a); s.vy = -52 * s.v * Math.sin(s.a); s.event = 'slipped'; return;
+    } else if (i.d) { s.y = Math.max(s.y, 400); return letGo(s, 52 * s.v * Math.cos(s.a), 0); }
+  } else if (s.to !== s.at) {
+    s.t += DT / c.moves[Math.max(s.at, s.to)].time;
+    if (s.t >= 1) { s.at = s.to; s.t = 0; if (s.at === end) { s.a = 0.66; s.v = s.reach = s.buffer = 0; s.ready = s.go = s.slip = false; } }       // feet come off
+  } else if (i.j) { s.to = s.at + 1; s.t = 0; }
+  else if (i.d) { if (s.at) { s.to = s.at - 1; s.t = 0; } else return letGo(s, 0, 0); }
+  const [x, y] = rockPose(s, c).hip; s.x += (x - s.x) * 0.25; s.y += (y + 50 - s.y) * 0.25;
 }
 function slidePole(s, L) {
   const old = s.y; s.x += (L.pole.x - s.face * 9 - s.x) * 0.2; s.vx = 0;
@@ -220,15 +227,16 @@ export function hands(s, L) {
   if (s.hold !== 4) return null;
   const c = L.climbs[s.on];
   if (c.kind === 'rock') {
-    const h = c.holds[s.at], n = c.holds[s.to], leap = h.dyno && s.to > s.at, a = [h.x + 3, h.y], b = [h.x - 3, h.y + 1];
-    if (s.to === s.at) return [a, b];
-    if (leap) return s.t < 0.5 ? [a, b] : [s.t > 0.62 ? c.lip : null, null];
-    const mix = (p, q, k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
-    return [mix(a, [n.x + 3, n.y], smooth(s.t / 0.55)), mix(b, [n.x - 3, n.y + 1], smooth((s.t - 0.4) / 0.6))];
+    return rockPose(s, c).hands;
   }
   if (s.y <= c.top) return null;
-  const gap = c.kind === 'rope' ? 13 : 24, n = (c.y - s.y + 92) / gap, y = k => Math.max(c.top, c.y - k * gap), x = c.kind === 'rope' ? 0 : 7;
-  return [[c.x + x, y(2 * stair(n / 2) + 0.4)], [c.x - x, y(2 * stair((n - 1) / 2) + 1.4)]];
+  if (c.kind === 'rope') {                               // pulled down past his chest, then up again one at a time
+    const y = s.y - 113 + HEAVE * heave(s.t), reach = (a, b) => HEAVE * smooth((s.t - a) / (b - a));
+    return [[c.x, y - reach(0.74, 0.9)], [c.x, y + 11 - reach(0.84, 1)]];
+  }
+  if (s.y < c.top + 58) return null;                      // nothing left to hold, he's stepping up onto the top
+  const n = (c.y - s.y + 112) / 24, y = k => Math.max(c.top + 3, c.y - k * 24);     // rung by rung
+  return [[c.x + 9, y(2 * stair(n / 2))], [c.x - 9, y(2 * stair((n - 1) / 2) + 1)]];
 }
 function bar(s, i, dir, L) {
   const R = L.ladder.rungs, top = R.length - 1, fresh = dir && !s.dirWas;
@@ -366,6 +374,8 @@ export function step(s, i, L) {
     s.vy = Math.min(s.vy, T.maxFall);
     s.y += s.vy * DT;
     if (!i.d && catchLedge(s, dir, L)) return;
+    const l = L.climbs?.findIndex(c => c.dive && Math.abs(s.x - c.x) < 24 && oldY <= c.top && s.y >= c.top);      // came down on top of the ladder
+    if (l >= 0 && s.vy > 0) { s.hold = 4; s.on = l; s.at = s.to = 0; s.t = 0; s.x = L.climbs[l].x; s.y = L.climbs[l].top; s.vx = s.vy = s.buffer = 0; s.jumping = false; s.wall = s.wallT = 0; s.event = 'land'; return; }
     const b = L.ladder, grab = b && b.rungs[0] + HANG;            // hands cross the bar: catch it
     if (b && s.cool <= 0 && !i.d && Math.abs(s.x - b.x) < 42 && (oldY - grab) * (s.y - grab) <= 0 && s.y !== oldY) {
       s.hold = 2; s.rung = s.to = 0; s.t = 0; s.y = grab; s.bar = b.rungs[0]; s.swing = s.vx; s.vx = s.vy = 0; s.buffer = 0; s.jumping = false; s.wall = 0; s.wallT = 0; s.event = 'catch'; return;
