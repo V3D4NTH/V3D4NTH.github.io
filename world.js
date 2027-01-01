@@ -84,6 +84,7 @@ export function makeWorld(L) {
     return { ink, thin, steps, doors, mast, hooks };
   });
 
+  const arrow = boil(d => { d([[-17, -9], [7, -9], [7, 10]], null, 3.5); d([[-1, 3], [7, 11], [15, 3]], null, 3.5); });      // along, then down
   return function draw(c, view, st, drawFists, drawMe) {
     const f = frames[st.still ? 0 : Math.floor(st.t * 5) % 3];
     c.lineCap = c.lineJoin = 'round';
@@ -118,7 +119,7 @@ export function makeWorld(L) {
       if (st.act?.d !== d || !st.act.inside) panel(d);
     });
     c.fillStyle = INK; c.strokeStyle = INK; c.textAlign = 'center'; c.lineWidth = 3;
-    for (const s of L.signs) { c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(s.x, s.y - 46); c.rect(s.x - 30, s.y - 80, 60, 34); c.stroke(); c.font = 'bold 22px "Times New Roman",serif'; c.fillText(s.text, s.x, s.y - 56); }
+    for (const s of L.signs) { c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(s.x, s.y - 46); c.rect(s.x - 30, s.y - 80, 60, 34); c.stroke(); c.save(); c.translate(s.x, s.y - 63); paint(c, arrow, st); c.restore(); }
     c.strokeStyle = INK; c.lineWidth = 3.2; f.ink.stroke(c, view); c.lineWidth = 1.5; f.thin.stroke(c, view);
     c.strokeStyle = '#d33'; c.lineWidth = 4.5; c.stroke(f.hooks); c.strokeStyle = INK;
     if (L.pole) for (const [w, col] of [[10, INK], [5, '#c3c8cf']]) pipe(w, col, [L.pole.x, L.pole.top], [L.pole.x, L.pole.href ? 1500 : L.ground[0][1]]);

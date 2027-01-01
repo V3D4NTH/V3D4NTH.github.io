@@ -30,7 +30,7 @@ export default {
     { x: 2250, y: 385, w: 150 },
     { x: 2030, y: 265, w: 150 },
     { x: 2270, y: 145, w: 240 },
-    { x: 2852, y: 490, w: 110 },              // the way back over from ???
+    { x: 2852, y: 490, w: 110 },              // the way back over from the deep end
     { x: 2852, y: 330, w: 110 },
     { x: 2852, y: 180, w: 110 },
   ],
@@ -40,7 +40,7 @@ export default {
     { id: 'socials', x: 2420, y: 145, color: '#4a90c2' },
   ],
   buzzer: { x: -330, y: 210 },
-  signs: [{ x: 3070, y: 640, text: '???' }],
+  signs: [{ x: 3070, y: 640, arrow: true }],
   // hints for mouse mode: some places only make sense by way of somewhere else
   detours: [
     { from: [-180, 9999], to: [-400, -180], via: [540, 510] },          // run-up for the warped wall
