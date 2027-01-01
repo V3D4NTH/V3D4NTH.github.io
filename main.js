@@ -42,12 +42,12 @@ dress();
 // ---- modes ----
 function setMode(play) {
   auto = null;
-  st.play = play; localStorage.mode = play ? 'play' : 'mouse';
+  st.play = play; localStorage.playing = play ? 'yes' : 'no';
   route = st.goal = null; for (const k in keys) keys[k] = false;
   document.body.classList.toggle('play', play);
   $('#mode').textContent = play ? 'play mode' : 'mouse mode';
 }
-$('#modes small').textContent = touch ? 'tap to toggle' : 'press m to toggle';
+$('#modes small').textContent = touch ? 'tap to toggle' : 'press tab to toggle';
 $('#mode').onclick = e => { setMode(!st.play); e.currentTarget.blur(); };
 
 // ---- play mode ----
@@ -56,7 +56,7 @@ let taps = {};                                 // so a tap shorter than a frame 
 const MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowDown: 'd', KeyS: 'd', ArrowUp: 'j', KeyW: 'j', Space: 'j' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.code === 'KeyM' && !e.repeat) return setMode(!st.play);
+  if (e.code === 'Tab' && !e.shiftKey && !e.target.closest?.('a,button')) { e.preventDefault(); if (!e.repeat) setMode(!st.play); return; }     // shift+tab still gets you to the links
   if (!st.play || e.target.closest?.('a,button')) return;
   if (e.code === 'KeyE' || e.code === 'Enter') { if (st.act?.wait) knock(); else if (st.near) enter(st.near); else if (atBuzzer()) buzz(); }
   if (MAP[e.code]) { keys[MAP[e.code]] = true; if (!e.repeat) taps[MAP[e.code]] = true; e.preventDefault(); }
@@ -246,6 +246,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 me.update(s, 0);
-setMode(localStorage.mode === 'play');
+setMode(localStorage.playing !== 'no');
 window.lilme = { s, st, L, get route() { return route; } };   // poke at him from the console
 requestAnimationFrame(frame);
