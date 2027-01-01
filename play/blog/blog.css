@@ -1,0 +1,32 @@
+/* A page of the notebook. Everything is a multiple of --line tall, so the writing sits on the lines. */
+:root { --line: 32px; --margin: max(76px, 50vw - 300px); }
+html { background: #fffdf6; color: #1b1b1b; }
+body {
+  margin: 0; min-height: 100vh; box-sizing: border-box; padding: calc(var(--line) * 2) 22px calc(var(--line) * 2) calc(var(--margin) + 18px);
+  font: 20px/var(--line) "Times New Roman", serif;
+  background:
+    linear-gradient(#eba9a9, #eba9a9) var(--margin) 0 / 1.5px 100% no-repeat,
+    repeating-linear-gradient(transparent 0 30.8px, #c9dcec 30.8px 32px) 0 -4px;
+}
+main { max-width: 580px; }
+h1 { font-size: 32px; line-height: calc(var(--line) * 2); margin: 0; }
+p { margin: 0 0 var(--line); }
+ul { list-style: none; margin: 0 0 var(--line); padding: 0; }
+
+/* goes in the margin, next to whatever it's in */
+.when { position: absolute; left: 0; width: calc(var(--margin) - 12px); text-align: right; font-style: italic; font-size: 17px; }
+
+/* photos, taped in */
+figure { position: relative; width: fit-content; margin: 0 0 var(--line); transform: rotate(-1.2deg); }
+figure:nth-of-type(even) { transform: rotate(1deg); }
+figure img { display: block; max-width: 100%; height: calc(var(--line) * 10); object-fit: cover; box-sizing: border-box; border: 8px solid #fff; outline: 1px solid #ccc; }
+figure.tall img { height: calc(var(--line) * 14); }
+figure::before { content: ""; position: absolute; z-index: 1; top: -12px; left: calc(50% - 42px); width: 84px; height: 24px; background: #f2c14ea0; transform: rotate(-3deg); }
+figcaption { font-style: italic; font-size: 17px; }
+
+/* the way out */
+body:not(:has(#page > *)) .door { visibility: hidden; }
+.door { display: inline-block; }
+.door svg { display: block; height: calc(var(--line) * 4); overflow: visible; }
+.door path { transition: transform .25s; }
+.door:hover .leaf, .door:focus-visible .leaf { transform: skewY(9deg) scaleX(.72); }
