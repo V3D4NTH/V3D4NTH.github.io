@@ -3,7 +3,7 @@
 import { tilt, track, swingAt, heave, HANG, HEAVE } from './physics.js';
 import { rockPose, leaping } from './rock.js';
 import { TOPS, BOTTOMS } from './wardrobe.js';
-const ART = { head: 'art/head.svg', turtle: 'art/turtle.svg' };
+const ART = { head: 'art/head.svg', turtle: 'art/turtle.svg', lol: 'art/lol.webp' };
 for (const t of TOPS) ART[t.print] = 'art/' + t.print;
 const INK = '#1b1b1b', PAPER = '#fffdf6', EDGE = '#777';
 const { sin, cos, PI, abs, min, max, hypot, sign } = Math;
@@ -93,12 +93,12 @@ export const DOOR = { turn: 1.2, gone: 1.7, x: t => track(t, [[0, 0], [.2, -13],
 export class LilMe {
   constructor(art) {
     this.art = art; this.phase = 0; this.t = 0; this.squash = 0; this.squashV = 0; this.flip = null; this.rot = 0; this.pivot = 0;
-    this.sway = 0; this.swayV = 0; this.sag = 0; this.sagV = 0; this.fly = 0; this.stick = 0; this.slam = 0; this.cheer = 0;
+    this.sway = 0; this.swayV = 0; this.sag = 0; this.sagV = 0; this.fly = 0; this.stick = 0; this.slam = 0; this.cheer = 0; this.lol = 0;
     this.bag = { x: 0, y: 0, vx: 0, vy: 0 };           // loose cloth, on a spring
     this.p = null; this.grip = null; this.air = false; this.wear(TOPS[0], BOTTOMS[0]);
   }
   wear(top, bottom) { this.top = top; this.bottom = bottom; }
-  hitBuzzer() { this.slam = .6; this.cheer = 2; }
+  hitBuzzer() { this.slam = .6; this.cheer = 2; this.lol = 2.6; }
   onFace(s) { return s.falls % 2 === 0; }               // takes turns
   speed(s) { return abs(s.ride ? s.v : s.vx); }
   stride(v) { const k = min(1, v / 880); return { A: 13 + 27 * k, duty: .62 - .32 * k }; }
@@ -190,7 +190,7 @@ export class LilMe {
     if (s.door) this.phase += dt * 1.35;
     const v = this.speed(s), { A, duty } = this.stride(v), up = !s.ground && !s.ride && !s.hold;
     if (!s.door && !s.fall && (s.ground && !s.brake && !s.skid) || s.ride && !s.fall) this.phase += v * dt * duty / (2 * A);
-    for (const k of ['fly', 'stick', 'slam', 'cheer']) this[k] = max(0, this[k] - dt);
+    for (const k of ['fly', 'stick', 'slam', 'cheer', 'lol']) this[k] = max(0, this[k] - dt);
     if (v > 60) this.cheer = 0;
     const spin = (to, len, from = 0) => { this.flip = { from, to, t: 0, len }; };
     switch (s.event) {
@@ -266,7 +266,10 @@ export class LilMe {
   }
   head(c) {
     c.save(); c.translate(2, -31); c.rotate(-this.p.lean * this.p.nod + this.bag.y * .012);
-    if (this.art.head) c.drawImage(this.art.head, -16, -31, 32, 34);
+    const u = 2.38 - this.lol;                          // since his hand hit the buzzer
+    if (this.lol > 0 && u > 0 && this.art.lol) {
+      const z = track(u, [[0, .7], [.1, 1.25], [.2, 1], [2.25, 1], [2.38, .7]]), w = 46 * z; c.translate(1, 2); c.rotate(.07 * sin(u * 34)); c.drawImage(this.art.lol, -w / 2, -w * .9, w, w * .9);
+    } else if (this.art.head) c.drawImage(this.art.head, -16, -31, 32, 34);
     c.restore();
   }
   shirt(c) {
