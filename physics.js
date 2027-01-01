@@ -29,7 +29,7 @@ export const spawn = (x, y) => ({
   wall: 0, wallT: 0, lock: 0, slide: false, skid: false, event: '', bump: '',
   fall: 0, falls: 0, air: 0, v0: 0, bar: 0, lx: 0, ly: 0,               // fall: 1 sliding down a wall, 2 on the floor, 3 swanton, 4 through the table, 5 off the rock
   on: 0, at: 0, one: false,                                // climbing L.climbs[on], on hold number `at`. one: hanging by one hand
-  h: 0, hold: 0, rung: 0, to: 0, t: 0, dirWas: 0, cool: 0, swing: 0,   // hold: 1 ledge, 2 bar, 3 swinging off the bar, 4 climbing, 5 pole
+  h: 0, hold: 0, rung: 0, to: 0, t: 0, dirWas: 0, downWas: false, cool: 0, swing: 0,   // hold: 1 ledge, 2 bar, 3 swinging off the bar, 4 climbing, 5 pole
   ready: false, go: false, slip: false, reach: 0,          // on the last swing: big enough, about to jump, lost his grip, reaching (0 to 1)
   brake: false, kd: 0, ride: 0, a: 0, v: 0,                // on warped wall number ride-1, at angle a, speed v (+ is up)
 });
@@ -174,6 +174,7 @@ function climb(s, i, dir, L) {
   const rope = c.kind === 'rope'; s.x += (c.x - (rope ? 11 * s.face : 0) - s.x) * 0.15;
   if (s.y <= c.top) {
     if (rope) { s.event = 'out'; return; }
+    if (!c.dive) { letGo(s, 0, 0); s.y = c.top; s.ground = true; return; }
     s.t += DT; if (s.t > T.soak && s.buffer > 0) return swanton(s, c);       // not till he's had his moment
   } else if (!rope) s.t = 0;
   if (dir && !s.dirWas) { s.face = dir; return letGo(s, dir * 220, -200); }
@@ -301,6 +302,7 @@ export function step(s, i, L) {
   s.event = '';
   s.buffer = i.j && !s.held ? T.buffer : s.buffer - DT;
   s.held = i.j;
+  const down = i.d && !s.downWas; s.downWas = !!i.d;
   s.coyote -= DT; s.wallT -= DT; s.lock -= DT;
 
   s.cool -= DT;
@@ -311,6 +313,11 @@ export function step(s, i, L) {
   s.dirWas = dir;
   if (s.ride) return ride(s, dir, L);
   if (L.climbs && i.j && s.cool <= 0 && grabClimb(s, L)) return;
+
+  // in the rooms, down drops him to the shelf below. one press, one shelf
+  if (L.room && down && s.ground && L.platforms.some(r => Math.abs(r.y - s.y) < 1 && s.x > r.x - 10 && s.x < r.x + r.w + 10)) {
+    s.y += 9; s.vy = 60; s.vx *= 0.4; s.cool = 0.35; s.coyote = 0; s.ground = s.jumping = s.slide = false;      // 9: just past where he'd land on it again
+  }
 
   // horizontal
   s.skid = false; s.brake = s.ground && !dir && !i.d && Math.abs(s.vx) > 50;

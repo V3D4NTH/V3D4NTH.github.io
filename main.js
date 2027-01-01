@@ -5,15 +5,18 @@ import { LilMe, loadArt, DOOR as WALK } from './character.js';
 import { makeWorld, onDoor, KNOB, DOOR } from './world.js';
 import { updateFx, drawFx, confetti, poof, splinters } from './fx.js';
 import { TOPS, BOTTOMS } from './wardrobe.js';
+import { furnish } from './rooms.js';
 
 const L = (await import(document.body.dataset.level || './level.js')).default;
 const $ = q => document.querySelector(q), canvas = $('canvas'), c = canvas.getContext('2d', { alpha: false });
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
+if (L.room) await furnish(L);
 const drawWorld = makeWorld(L), me = new LilMe(await loadArt());
 
 // come back out of the door you went into
 const FROM = 'from:' + L.id, from = sessionStorage[FROM] || L.enterBy, back = L.doors.find(d => d.id === from); delete sessionStorage[FROM];
-const s = spawn(...(back ? [back.x, back.y] : L.start));
+const asked = L.things?.find(t => '?' + t.id === location.search);           // library/?the-stranger goes straight to it
+const s = spawn(...(asked ? [asked.x, asked.y] : back ? [back.x, back.y] : L.start));
 if (from === 'pole') {                         // back up the rope: lets go of it and lands on the edge
   const [x, y] = L.ground.at(-1), to = x - 45; Object.assign(s, { x: L.pole.rope, y: y + 40, face: -1, cool: 1 }); s.lock = lob(s, to, surface(L, to, y - 99, y + 99).y, 60); me.fly = .75;
 }
@@ -21,8 +24,8 @@ else if (!back && L.arrive === 'pole') Object.assign(s, { x: L.pole.x - 9, y: -1
 const st = { t: 0, table: 0, still, touch, play: false, near: null, hover: null, goal: null, act: null, bar: L.ladder?.rungs[0], barTilt: 0, tip: null, buzz: { down: 0, t: 0, ready: true } };
 let barV = 0;
 for (const d of L.doors) { d.open = d === back ? 1 : 0; d.swing = 0; }
-if (back && !still) st.act = { d: back, t: 0, out: true, k: 1, inside: true };
-let route = null, tick = 0, shrug = 0, fade = back || s.hold || from === 'pole' ? 1 : 0, camMin = L.peek ?? L.left, cam = { x: s.x, y: s.y - 120 }, view, scale;
+if (back && !asked && !still) st.act = { d: back, t: 0, out: true, k: 1, inside: true };
+let route = null, tick = 0, shrug = 0, fade = (back && !asked) || s.hold || from === 'pole' ? 1 : 0, camMin = L.peek ?? L.left, cam = { x: s.x, y: s.y - 120 }, view, scale;
 
 // ---- clothes ----
 const CLOTHES = { tops: TOPS, bottoms: BOTTOMS }, slabs = L.solids.filter(r => r.slab);
@@ -58,7 +61,8 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Tab' && !e.shiftKey && !e.target.closest?.('a,button')) { e.preventDefault(); if (!e.repeat) setMode(!st.play); return; }     // shift+tab still gets you to the links
   if (!st.play || e.target.closest?.('a,button')) return;
-  if (e.code === 'KeyE' || e.code === 'Enter') { if (st.act?.wait) knock(); else if (st.near) enter(st.near); else if (atBuzzer()) buzz(); }
+  if (e.code === 'KeyE' || e.code === 'Enter') { if (st.act?.wait) knock(); else if (st.near) enter(st.near); else if (st.thing) look(st.thing); else if (atBuzzer()) buzz(); }
+  if (e.code === 'Escape' && st.open) look(st.open);
   if (MAP[e.code]) { keys[MAP[e.code]] = true; if (!e.repeat) taps[MAP[e.code]] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
@@ -81,12 +85,14 @@ function go(goal) {
 const toWorld = e => ({ x: view.x + e.clientX / scale, y: view.y + e.clientY / scale });
 const doorAt = p => L.doors.find(d => Math.abs(p.x - d.x) < DOOR.w / 2 + 8 && p.y < d.y + 8 && p.y > d.y - DOOR.h - 40) || null;
 const climbAt = p => (L.climbs || []).find(k => k.only && ((Math.abs(p.x - k.x) < 30 && p.y > k.top - 10 && p.y < k.y) || (k.dive && Math.abs(p.x - k.dive) < 66 && p.y > k.y - 60 && p.y < k.y)));
+const thingAt = p => L.things?.find(({ hit: [x, y, w, h] }) => p.x > x - 4 && p.x < x + w + 4 && p.y > y && p.y < y + h);
 const slabAt = p => slabs.find(r => p.x > r.x && p.x < r.x + r.w && p.y > r.y - 8 && p.y < r.y + r.h + 8);
-canvas.onpointermove = e => { const p = toWorld(e); st.hover = doorAt(p) || slabAt(p) || climbAt(p); canvas.style.cursor = st.hover ? 'pointer' : ''; };
+canvas.onpointermove = e => { const p = toWorld(e); st.hover = doorAt(p) || thingAt(p) || slabAt(p) || climbAt(p); canvas.style.cursor = st.hover ? 'pointer' : ''; };
 canvas.onpointerdown = e => {
   if (e.button) return;
   const p = toWorld(e), d = doorAt(p);
-  if (st.play) { if (st.act?.wait) knock(); else if (d && d === st.near) enter(d); return; }
+  if (st.play) { if (st.act?.wait) knock(); else if (d && d === st.near) enter(d); else if (st.thing && thingAt(p) === st.thing) look(st.thing); return; }
+  const t = !d && thingAt(p); if (st.open) look(st.open); if (t) return go({ x: t.x, y: t.y, thing: t });
   const r = slabAt(p), c = climbAt(p);
   go(d ? { x: d.x, y: d.y, door: d } : r ? { ...goalAt(L, r.x + r.w / 2, r.y + r.h + 40), slab: r } : c ? { x: c.x, y: c.y, climb: c } : goalAt(L, p.x, p.y));
 };
@@ -96,6 +102,9 @@ for (const a of document.querySelectorAll('nav a')) a.onclick = e => {
   e.preventDefault(); const id = a.dataset.door, d = L.doors.find(d => d.id === id), k = L.climbs?.find(k => k.id === id);
   go(d ? { x: d.x, y: d.y, door: d } : k ? { x: k.x, y: k.y, climb: k } : { x: L.pole.x, y: 550, pole: true });
 };
+
+// Open what he's next to, or close it again
+function look(t) { st.open = st.open === t ? null : t; L.show(st.open); }
 
 const hrefOf = d => d.href || d.id + '/';
 function leave(href) {
@@ -178,9 +187,11 @@ function updateClimbs() {
 }
 
 // ---- loop ----
+let whole;
 function resize() {
   const r = Math.min(2, devicePixelRatio || 1); canvas.width = innerWidth * r; canvas.height = innerHeight * r;
-  scale = Math.max(.55, Math.min(innerHeight / 720, innerWidth / 620)); canvas.r = r;
+  whole = L.room && innerWidth >= 700;          // rooms fit on the screen, unless it's a phone
+  scale = Math.max(.55, whole ? Math.min(innerHeight / 700, innerWidth / 1290) : Math.min(innerHeight / 720, innerWidth / 620)); canvas.r = r;
 }
 addEventListener('resize', resize); resize();
 const IDLE = { l: false, r: false, d: false, j: false };
@@ -202,8 +213,9 @@ function update() {
   if (auto) input = auto();
   if (route) {
     input = route[tick++];
-    if (!input) { const g = st.goal; route = st.goal = null; input = IDLE; if (g?.door) enter(g.door); else if (g?.slab) { route = JUMP; tick = 0; } else if (g?.climb) auto = climber(g.climb); }
+    if (!input) { const g = st.goal; route = st.goal = null; input = IDLE; if (g?.door) enter(g.door); else if (g?.thing) { if (st.open !== g.thing) look(g.thing); } else if (g?.slab) { route = JUMP; tick = 0; } else if (g?.climb) auto = climber(g.climb); }
   }
+  if (st.open && L.room === 'jukebox' && !st.open.blank) me.cheer = .3;          // can't help himself
   if (!st.act) step(s, input, L);
   else {
     const { d, t, out, x0 } = st.act; s.event = ''; s.vx = 0; s.brake = s.skid = s.slide = false;
@@ -214,6 +226,8 @@ function update() {
   me.update(st.act ? { ...s, ground: true, brake: false, skid: false, slide: false, vx: 0, door: { out: st.act.out, t: st.act.t, knob: !st.act.out && st.act.t > .46 && st.act.t < .92 && [kx - s.x, ky - s.y] } } : s, DT);
   updateFx(s, DT); updateDoors(); updateBar(); updateBuzzer(); updateSlabs(); updateClimbs(); updateTip();
   st.near = s.ground && L.doors.find(d => Math.abs(d.x - s.x) < 42 && Math.abs(d.y - s.y) < 4) || null;
+  st.thing = !st.near && !st.act && s.ground && L.things?.find(t => Math.abs(t.x - s.x) < Math.min(40, t.room / 2) && Math.abs(t.y - s.y) < 4) || null;
+  if (st.open && (st.act || Math.hypot(st.open.x - s.x, st.open.y - s.y) > 150)) look(st.open);       // wandered off
   if (L.void && s.y > L.void.y) leave(L.void.href);
 }
 
@@ -229,7 +243,8 @@ function frame(now) {
   const w = innerWidth / scale, h = innerHeight / scale, q = 1 - Math.exp(-dt * 5);
   cam.x += (x + s.vx * .28 - cam.x) * q; cam.y += (Math.min(y, 760) - 90 - cam.y) * q;
   camMin += ((L.peek && x >= 0 ? L.peek : L.left) - camMin) * q;
-  view = { w, h, x: Math.max(camMin, cam.x - w / 2), y: cam.y - h * .58 };
+  view = { w, h, x: Math.max(camMin, cam.x - w / 2), y: whole ? 700 - h : cam.y - h * .58 };
+  if (st.open) L.place(view, scale);
   if (st.shake > 0) { st.shake -= dt; view.y += Math.sin(st.shake * 90) * st.shake * 26; }
   if (L.right) view.x = w > L.right - L.left ? (L.left + L.right - w) / 2 : Math.min(view.x, L.right - w);
   const k = scale * canvas.r; c.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
@@ -242,10 +257,19 @@ function frame(now) {
     c.translate(x, y - 3 * a.k); c.scale(z, z); me.draw(c, 0, 0); c.restore();
   });
   if (shrug) { c.fillStyle = '#d33'; c.textAlign = 'center'; c.font = 'bold 30px "Times New Roman",serif'; c.fillText("can't get there", x, y - 118); }
-  if (fade > 0) { c.fillStyle = `rgba(255,253,246,${fade})`; c.fillRect(view.x, view.y, w, h); }
+  if (fade > 0) { c.globalAlpha = fade; c.fillStyle = L.paper || '#fffdf6'; c.fillRect(view.x, view.y, w, h); c.globalAlpha = 1; }
   requestAnimationFrame(frame);
 }
+if (L.ink) {                                    // dark room: he gets a thin light edge, or you'd lose him
+  const his = me.draw.bind(me), a = document.createElement('canvas'), b = document.createElement('canvas'), ca = a.getContext('2d'), cb = b.getContext('2d');
+  me.draw = (c, x, y) => {
+    const k = c.getTransform().a, n = Math.ceil(300 * k); if (a.width !== n) a.width = a.height = b.width = b.height = n; else { ca.setTransform(1, 0, 0, 1, 0, 0); ca.clearRect(0, 0, n, n); cb.globalCompositeOperation = 'source-over'; cb.clearRect(0, 0, n, n); }
+    ca.setTransform(k, 0, 0, k, 150 * k, 200 * k); his(ca, 0, 0); cb.drawImage(a, 0, 0); cb.globalCompositeOperation = 'source-in'; cb.fillStyle = '#fffdf6'; cb.fillRect(0, 0, n, n);
+    for (let i = 0; i < 8; i++) c.drawImage(b, x - 150 + 1.8 * Math.cos(i * .785), y - 200 + 1.8 * Math.sin(i * .785), 300, 300); c.drawImage(a, x - 150, y - 200, 300, 300);
+  };
+}
 me.update(s, 0);
+if (asked) look(asked);
 setMode(localStorage.playing !== 'no');
 window.lilme = { s, st, L, get route() { return route; } };   // poke at him from the console
 requestAnimationFrame(frame);
