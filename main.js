@@ -55,7 +55,8 @@ $('#mode').onclick = e => { setMode(!st.play); e.currentTarget.blur(); };
 
 // ---- play mode ----
 const keys = { l: false, r: false, d: false, j: false };
-let taps = {};                                 // so a tap shorter than a frame still counts
+let taps = {}, spent = {};                     // so a tap shorter than a frame still counts. spent: held down, but done with till it's pressed again
+const letGo = () => { for (const k in keys) { spent[k] = keys[k]; keys[k] = false; } taps = {}; };
 const MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowDown: 'd', KeyS: 'd', ArrowUp: 'j', KeyW: 'j', Space: 'j' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -63,7 +64,7 @@ addEventListener('keydown', e => {
   if (!st.play || e.target.closest?.('a,button')) return;
   if (e.code === 'KeyE' || e.code === 'Enter') { if (st.act?.wait) knock(); else if (st.near) enter(st.near); else if (st.thing) look(st.thing); else if (atBuzzer()) buzz(); }
   if (e.code === 'Escape' && st.open) look(st.open);
-  if (MAP[e.code]) { keys[MAP[e.code]] = true; if (!e.repeat) taps[MAP[e.code]] = true; e.preventDefault(); }
+  const k = MAP[e.code]; if (k) { e.preventDefault(); if (!e.repeat) { taps[k] = true; spent[k] = false; } if (!spent[k]) keys[k] = true; }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -151,6 +152,7 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 // Get to the top, slam the buzzer
 function buzz() {
   st.buzz.ready = false; st.buzz.wait = .22; s.face = Math.sign(L.buzzer.x - s.x) || s.face; s.vx = 0;
+  letGo(); if (st.goal && !st.goal.door) route = st.goal = null;      // stands still for the dance
   me.hitBuzzer();
 }
 const atBuzzer = () => L.buzzer && s.ground && !s.fall && Math.abs(s.x - L.buzzer.x) < 46 && Math.abs(s.y - L.buzzer.y) < 4;
@@ -271,5 +273,5 @@ if (L.ink) {                                    // dark room: he gets a thin lig
 me.update(s, 0);
 if (asked) look(asked);
 setMode(localStorage.playing !== 'no');
-window.lilme = { s, st, L, get route() { return route; } };   // poke at him from the console
+window.lilme = { s, st, L, me, get route() { return route; } };   // poke at him from the console
 requestAnimationFrame(frame);
