@@ -98,7 +98,7 @@ canvas.onpointerdown = e => {
 };
 // The links up top are real links. In mouse mode, a click sends lil me instead.
 for (const a of document.querySelectorAll('nav a')) a.onclick = e => {
-  if (st.play || still || !e.detail || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (!a.dataset.door || st.play || still || !e.detail || e.ctrlKey || e.metaKey || e.shiftKey) return;
   e.preventDefault(); const id = a.dataset.door, d = L.doors.find(d => d.id === id), k = L.climbs?.find(k => k.id === id);
   go(d ? { x: d.x, y: d.y, door: d } : k ? { x: k.x, y: k.y, climb: k } : { x: L.pole.x, y: 550, pole: true });
 };

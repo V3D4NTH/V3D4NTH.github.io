@@ -4,7 +4,7 @@
 
 # hey ya
 
-This is **[vedanth.lol](https://vedanth.lol)**, my own corner of the internet. It's a page of a notebook paper with lil me running around on it. The links are doors. Go through one and see what's inside.
+this is **[vedanth.lol](https://vedanth.lol)**. a page on the internet, pages from my notebook. the links are doors. explore them all and see what's inside.
 
 ### what's in here
 
@@ -12,15 +12,16 @@ This is **[vedanth.lol](https://vedanth.lol)**, my own corner of the internet. I
 - **socials**: come find me. my pinterest is amazing
 - **stuff i like**: go to the library, projector room, jukebox, and arcade and find out why i like what i like
 - **photos**: soon
+- **my wardrobe**: live your pretty woman fantasy by wearing my clothes. bump the blocks with your head
 
 ### getting around
 
-Arrow keys or WASD to run, space to jump, E to open things. Don't feel like playing? Press tab, click where you want to go and he'll find his own way. It works on your phone too.
+arrow keys or WASD to run, space to jump, E to open things. don't feel like playing? press tab, click where you want to go and he'll find his own way. it works on your phone too.
 
-If you go up the salmon ladder, smash the buzzer at the top of the warped wall, or hit a swanton bomb and put me through a table, we can be friends.
+if you go up the salmon ladder, smash the buzzer at the top of the warped wall, or hit a swanton bomb and put me through a table, we can be friends.
 
 ### how it's made
 
-Plain HTML, CSS and JavaScript on one canvas. No frameworks, no game engine, nothing to install. Fancy Pants Adventures was the inspiration.
+plain html, css and js on one canvas. no frameworks, no game engine, nothing to install. [fancy pants adventures](https://en.wikipedia.org/wiki/Fancy_Pants_(video_game_series)) was the inspiration.
 
-The whole story, physics and all, is in **[how this site is made](HOW-ITS-MADE.md)**.
+the whole story, physics and all, is in **[how this site is made](HOW-ITS-MADE.md)**.
