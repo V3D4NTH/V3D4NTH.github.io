@@ -10,7 +10,7 @@ this is **[vedanth.lol](https://vedanth.lol)**. a page on the internet, pages fr
 
 - **i write**: stuff i write
 - **socials**: come find me. my pinterest is amazing
-- **stuff i like**: go to the library, projector room, jukebox, and arcade and find out why i like what i like
+- **stuff i like**: go to the library, projector room, vinyl room, and arcade and find out why i like what i like
 - **photos**: soon
 - **my wardrobe**: live your pretty woman fantasy by wearing my clothes. bump the blocks with your head
 

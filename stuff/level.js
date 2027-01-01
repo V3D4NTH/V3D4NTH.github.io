@@ -33,7 +33,7 @@ export default {
   doors: [
     { id: 'projector', label: 'projector room', x: 450, y: 640, color: '#8e6bbf' },
     { id: 'library', x: 640, y: 640, color: '#5f9e6e' },
-    { id: 'jukebox', x: 1020, y: 200, color: '#e4572e' },
+    { id: 'vinyl', label: 'vinyl room', x: 1020, y: 200, color: '#e4572e' },
     { id: 'arcade', x: 1300, y: 200, color: '#4a90c2' },
   ],
 };

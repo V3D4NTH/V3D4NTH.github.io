@@ -1,8 +1,10 @@
 # adding a page
 
 1. drop a text file in here, like `bus-money.txt`. letters, numbers and dashes only, the name becomes the link
-2. add its name (without .txt) to the top of `list.txt`
+2. add its name (without .txt) to `list.txt`, under the tab it goes in. they show up in that order
 3. push
+
+tabs are the lines starting with `#` in `list.txt`. add, rename or reorder them there, in any language. an empty one says "nothing in here yet"
 
 inside the file:
 
