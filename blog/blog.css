@@ -13,6 +13,25 @@ h1 { font-size: 32px; line-height: calc(var(--line) * 2); margin: 0; }
 p { margin: 0 0 var(--line); }
 ul { list-style: none; margin: 0 0 var(--line); padding: 0; }
 
+h2 { font-size: 24px; line-height: var(--line); margin: 0 0 var(--line); }
+
+/* divider tabs. wide screens: down the side of the page. small ones: along the top, like folders in a drawer */
+.tabs { display: flex; }
+.tabs a { box-sizing: border-box; display: flex; align-items: center; padding: 0 14px; border: 2.5px solid #1b1b1b; color: #1b1b1b; font-weight: bold; font-size: 18px; line-height: 1.15; text-decoration: none; }
+.tabs a[aria-current] { border-width: 4px; }
+@media (max-width: 999px) {
+  h2 { display: none; }                                   /* the tab already says it */
+  body:has(.tabs) { padding-top: calc(var(--line) * 4); }
+  .tabs { position: fixed; z-index: 2; top: 0; left: 0; right: 0; box-sizing: border-box; height: 84px; padding: 0 20px; gap: 5px; align-items: flex-end; background: #b88f5c; border-bottom: 3px solid #1b1b1b; overflow-x: auto; scrollbar-width: none; }
+  .tabs a { flex: none; height: 46px; border-bottom: 0; border-radius: 10px 12px 0 0 / 12px 9px 0 0; }
+  .tabs a[aria-current] { height: 62px; border-width: 2.5px 2.5px 0; }
+}
+@media (min-width: 1000px) {
+  .tabs { gap: 10px; position: absolute; right: 0; top: calc(var(--line) * 4); flex-direction: column; align-items: flex-end; }
+  .tabs a { width: 170px; height: 64px; border-right: 0; border-radius: 9px 0 0 7px / 6px 0 0 10px; transition: width .15s; }
+  .tabs a:hover, .tabs a[aria-current] { width: 194px; }
+}
+
 /* goes in the margin, next to whatever it's in */
 .when { position: absolute; left: 0; width: calc(var(--margin) - 12px); text-align: right; font-style: italic; font-size: 17px; }
 

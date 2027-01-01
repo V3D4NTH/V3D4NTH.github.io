@@ -215,7 +215,7 @@ function update() {
     input = route[tick++];
     if (!input) { const g = st.goal; route = st.goal = null; input = IDLE; if (g?.door) enter(g.door); else if (g?.thing) { if (st.open !== g.thing) look(g.thing); } else if (g?.slab) { route = JUMP; tick = 0; } else if (g?.climb) auto = climber(g.climb); }
   }
-  if (st.open && L.room === 'jukebox' && !st.open.blank) me.cheer = .3;          // can't help himself
+  if (st.open && L.room === 'vinyl') me.cheer = .3;          // can't help himself
   if (!st.act) step(s, input, L);
   else {
     const { d, t, out, x0 } = st.act; s.event = ''; s.vx = 0; s.brake = s.skid = s.slide = false;
@@ -244,9 +244,9 @@ function frame(now) {
   cam.x += (x + s.vx * .28 - cam.x) * q; cam.y += (Math.min(y, 760) - 90 - cam.y) * q;
   camMin += ((L.peek && x >= 0 ? L.peek : L.left) - camMin) * q;
   view = { w, h, x: Math.max(camMin, cam.x - w / 2), y: whole ? 700 - h : cam.y - h * .58 };
-  if (st.open) L.place(view, scale);
   if (st.shake > 0) { st.shake -= dt; view.y += Math.sin(st.shake * 90) * st.shake * 26; }
   if (L.right) view.x = w > L.right - L.left ? (L.left + L.right - w) / 2 : Math.min(view.x, L.right - w);
+  if (st.open) L.place(view, scale);
   const k = scale * canvas.r; c.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
   drawWorld(c, view, st, () => me.fists(c), () => {
     drawFx(c);

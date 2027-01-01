@@ -39,7 +39,7 @@ The cost: collisions, camera, input and animation all had to be written by hand.
 | `world.js` | the paper, the level, the doors |
 | `fx.js` | dust, confetti, splinters |
 | `level.js` | the homepage as data. `socials/` and `stuff/` have their own |
-| `rooms.js` | library, projector room, jukebox, arcade |
+| `rooms.js` | library, projector room, vinyl room, arcade |
 | `words.js` | turns text files into html |
 | `blog/` | i write |
 | `art/` | the drawings |
@@ -123,7 +123,7 @@ The look is mine, hand-drawn in MS Paint, then tweaked in code. Band, club and w
 - the paper, floor, walls, platforms, warped walls and rock
 - the doors, ladders, salmon ladder, pole, rope, table and buzzer
 - lil me's body: arms, legs, shoes, shirts, pants, pockets
-- all four rooms: bookshelf, reels, screen, jukebox, records, arcade cabinets
+- all four rooms: bookcase, comic rack, reels, tapes, screen, turntable, records, telly, old pc
 - dust, confetti and splinters
 
 To change one, draw a new one and save over the file, or add a png and change its name in `character.js`. Shirt prints go in `wardrobe.js`.
@@ -144,7 +144,7 @@ There isn't one, really. It's folders of text files. The browser fetches them an
 Posts live in `blog/pages/`. To add one:
 
 1. drop in a text file, like `bus-money.txt`
-2. put its name at the top of `list.txt`
+2. put its name in `list.txt`, under the tab it belongs to
 3. push
 
 ```
@@ -169,7 +169,7 @@ albert camus, 1942
 why i like it
 ```
 
-Optional lines at the end: `blog:` links to a page in i write, `photo:` adds a picture, `hear:` links to the song. The room makes the book, reel, record or cabinet and finds it a spot. Every thing has its own link too, like `stuff/library/?the-stranger`. Full notes: `stuff/HOW.md`
+Optional lines at the end: `kind:` says what it is (book or comic, film or show, console or pc) so the room knows where to put it, `blog:` links to a page in i write, `photo:` adds a picture, `hear:` links to the song. The room makes the book, reel, record or game case and finds it a spot. Every thing has its own link too, like `stuff/library/?the-stranger`. Full notes: `stuff/HOW.md`
 
 Text is escaped before it goes on the page, so a stray `<` in a post can't break anything.
 
