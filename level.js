@@ -35,7 +35,7 @@ export default {
     { x: 2852, y: 180, w: 110 },
   ],
   doors: [
-    { id: 'blog', x: 920, y: 640, color: '#f2c14e' },
+    { id: 'blog', label: 'i write', x: 920, y: 640, color: '#f2c14e' },
     { id: 'photos', x: 1690, y: 250, color: '#e4572e' },
     { id: 'socials', x: 2420, y: 145, color: '#4a90c2' },
   ],

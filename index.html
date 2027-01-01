@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>V3D4NTH</title>
-<meta http-equiv="refresh" content="0; url=play/">
-<script>location.replace('play/');</script>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<p><a href="play/">come in</a></p>
+<canvas aria-hidden="true"></canvas>
+<div id="top">
+  <nav><a href="blog/" data-door="blog">i write</a> <a href="photos/" data-door="photos">photos</a> <a href="socials/" data-door="socials">socials</a> <a href="stuff/" data-door="stuff">stuff i like</a></nav>
+  <div id="modes"><button id="mode">mouse mode</button><small></small></div>
+</div>
+<div id="pad"><button data-k="l" aria-label="left">&larr;</button><button data-k="r" aria-label="right">&rarr;</button><button data-k="d" aria-label="slide">&darr;</button><button data-k="j" class="jump" aria-label="jump">&uarr;</button></div>
+<script type="module" src="main.js"></script>
 </body>
 </html>
