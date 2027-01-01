@@ -15,6 +15,7 @@ inside the file:
 
 the title and date lines come first, always. then, if you want them:
 
+- a new date or time halfway through, on its own line: `3/8/26 6:17 pm` or just `8 am`
 - `*slanted*`
 - `[some words](https://example.com)`
 - a photo: drop the jpg in here too, then on its own line: `![a caption](photo.jpg)`
