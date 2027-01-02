@@ -2,3 +2,4 @@ wolverine: origin
 paul jenkins and andy kubert, 2001
 
 kind: comic
+photo: wolverine-origin.jpg

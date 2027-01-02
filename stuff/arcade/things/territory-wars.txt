@@ -2,3 +2,4 @@ territory wars
 browser game
 
 kind: pc
+photo: territory-wars.jpg

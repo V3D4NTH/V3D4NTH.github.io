@@ -2,3 +2,4 @@ fancy pants
 brad borne, 2006
 
 kind: pc
+photo: fancy-pants.jpg

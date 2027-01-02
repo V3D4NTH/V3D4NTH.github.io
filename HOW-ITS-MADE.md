@@ -4,7 +4,7 @@
 
 The inspiration is **Fancy Pants Adventures**, the flash game: a scribbled guy in loose pants, on paper, with so much momentum that just running around is fun. I wanted my corner of the internet to feel like that.
 
-The look is mine, hand-drawn in MS Paint, then tweaked in code. Band, club and wrestling logos belong to their owners.
+The look is mine, hand-drawn in MS Paint, then tweaked in code. Band, club and wrestling logos, and the stills and covers in the rooms, belong to their owners.
 
 ## the short version
 
@@ -114,7 +114,7 @@ He isn't a sprite sheet. He's a skeleton posed by code, wearing drawings.
 
 ## the artwork
 
-The look is mine, hand-drawn in MS Paint, then tweaked in code. Band, club and wrestling logos belong to their owners.
+The look is mine, hand-drawn in MS Paint, then tweaked in code. Band, club and wrestling logos, and the stills and covers in the rooms, belong to their owners.
 
 **Pictures**, in `art/`: his head, the turtle on his pants, the shirt prints and the face he makes at the buzzer. The 404 page has its own photo and gifs.
 

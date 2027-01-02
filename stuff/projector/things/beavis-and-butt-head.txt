@@ -2,3 +2,4 @@ beavis and butt-head
 mike judge, 1993
 
 kind: show
+photo: beavis-and-butt-head.jpg

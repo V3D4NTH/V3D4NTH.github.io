@@ -2,3 +2,4 @@ demon in a bottle
 iron man, 1979
 
 kind: comic
+photo: demon-in-a-bottle.jpg
