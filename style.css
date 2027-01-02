@@ -20,8 +20,6 @@ nav a { margin-right: 12px; }
 #thing h2 { margin: 0; font-size: 1.6em; line-height: 1.05; overflow-wrap: anywhere; }
 #thing i { display: block; margin-top: 8px; }
 .cover { align-self: start; box-sizing: border-box; min-height: 70%; padding: 18px 14px; border: 3px solid #1b1b1b; border-radius: 4px 9px 5px 8px / 8px 4px 9px 5px; }
-.cover img { display: block; width: 100%; margin-bottom: 12px; }
-.cover:has(img) { border: 0; padding: 0; }
 .cover i { overflow-wrap: anywhere; }
 #thing[data-kind=book] { grid-template-columns: 1fr 1fr; gap: 36px; padding: 18px; font-size: 16px; line-height: 1.33; border: 4px solid #1b1b1b; border-radius: 10px 14px 9px 13px / 14px 9px 13px 10px; background: linear-gradient(90deg, transparent calc(50% - 1.5px), #1b1b1b 0 calc(50% + 1.5px), transparent 0), linear-gradient(90deg, transparent 42%, #0002 50%, transparent 58%), #fffdf6; box-shadow: 0 6px 0 -1px #fffdf6, 0 6px 0 3px #1b1b1b; }
 #thing[data-kind=comic] { gap: 12px; padding: 12px; border: 4px solid #1b1b1b; }
@@ -33,6 +31,23 @@ nav a { margin-right: 12px; }
 #thing[data-kind=album] { grid-template-columns: 1fr 1fr; gap: 0; padding: 0; border: 4px solid #1b1b1b; }
 #thing[data-kind=album] .cover { display: grid; align-content: center; text-align: center; align-self: stretch; border: 0; border-right: 4px solid #1b1b1b; border-radius: 0; }
 #thing[data-kind=album] .why { padding: 22px; }
+/* with a picture: never cropped. tall ones go all the way down with the words next to them, wide ones all the way across with the words under them */
+.pic img { display: block; box-sizing: border-box; border: 3px solid #1b1b1b; border-radius: 4px 9px 5px 8px / 8px 4px 9px 5px; }
+.pic + .why i { margin-bottom: .7em; }
+@media (min-width: 700px) {
+  #thing:has(.pic) { container-type: size; }
+  #thing:has(.pic):not([data-kind=book], [data-kind=album]) { grid-template-columns: auto 1fr; gap: 20px; }
+  .pic img { max-width: 61cqw; max-height: 100cqh; }
+  #thing.wide:not([data-kind=book], [data-kind=album]) { grid-template-columns: 1fr; gap: 8px; align-content: start; padding: 12px 18px; }
+  #thing.wide .pic img { width: 100%; max-width: 100%; max-height: none; }
+  #thing.wide .pic + .why :is(h2, i) { display: inline; margin-right: 10px; }
+  #thing.wide .pic + .why i + p { margin-top: 4px; }
+  #thing.wide .why p:last-child { margin-bottom: 0; }
+  #thing[data-kind=book]:has(.pic) { padding: 12px; gap: 24px; }
+  [data-kind=book] .pic img { max-width: 100%; margin: auto; }
+  [data-kind=book] .pic + .why { font-size: .84em; line-height: 1.27; }
+  [data-kind=album] .pic img { max-width: 100%; border-width: 0 4px 0 0; border-radius: 0; }
+}
 [data-room=projector] nav a, [data-room=arcade] nav a, [data-room=projector] #modes, [data-room=arcade] #modes { color: #fffdf6; }
 [data-room=projector], [data-room=arcade] { background: #241b33; }
 @media (max-width: 699px) {
@@ -40,7 +55,7 @@ nav a { margin-right: 12px; }
   #thing[data-kind] .cover { display: block; min-height: 0; padding: 6px 12px; text-align: left; border: 3px solid #1b1b1b; }
   #thing[data-kind] .why { padding: 0; border: 0; background: none; }
   #thing i { margin-top: 2px; }
-  #thing[data-kind] .cover:has(img) { padding: 0; border: 0; }
-  #thing .cover img { max-height: 24vh; object-fit: contain; object-position: left; }
+  #thing .pic img { max-width: 100%; max-height: 22vh; }
+  #thing.wide .pic img { max-height: 30vh; }
 }
 @media (max-height: 500px) { #thing h2 { font-size: 1.15em; } .cover { padding: 8px; } }

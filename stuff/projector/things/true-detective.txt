@@ -2,3 +2,4 @@ true detective
 nic pizzolatto, 2014
 
 kind: show
+photo: true-detective.jpg

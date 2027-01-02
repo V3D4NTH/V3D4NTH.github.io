@@ -2,3 +2,4 @@ the boys
 garth ennis and darick robertson, 2006
 
 kind: comic
+photo: the-boys.jpg

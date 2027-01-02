@@ -1,2 +1,4 @@
 kids
 larry clark, 1995
+
+photo: kids.jpg
